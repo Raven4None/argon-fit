@@ -13,6 +13,16 @@ export interface AmazfitSyncPayload {
   syncedAt: string;
 }
 
+function loadNativeHealthConnect(): any | null {
+  try {
+    // Indirección controlada para evitar que Metro falle en Expo Go cuando el módulo nativo no está enlazado
+    const dynamicRequire = Function('return require')();
+    return dynamicRequire('react-native-health-connect');
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Servicio de sincronización entre el Amazfit Active 2 (vía App Zepp) y el Google Pixel 9 Pro
  * utilizando Android Health Connect.
@@ -34,8 +44,7 @@ export async function syncWithAmazfitHealthConnect(params: {
   // Intentar lectura nativa de Android Health Connect si el módulo nativo está presente en el APK
   if (Platform.OS === 'android') {
     try {
-      const dynamicRequire: any = eval('require');
-      const hc = dynamicRequire('react-native-health-connect');
+      const hc = loadNativeHealthConnect();
       if (hc && typeof hc.initialize === 'function') {
         const isInitialized = await hc.initialize();
         if (isInitialized) {
@@ -49,26 +58,37 @@ export async function syncWithAmazfitHealthConnect(params: {
           const startOfDay = new Date();
           startOfDay.setHours(0, 0, 0, 0);
           const endOfDay = new Date();
+          const timeRangeFilter = {
+            operator: 'between',
+            startTime: startOfDay.toISOString(),
+            endTime: endOfDay.toISOString(),
+          };
 
-          const stepsResult = await hc.readRecords('Steps', {
-            timeRangeFilter: {
-              operator: 'between',
-              startTime: startOfDay.toISOString(),
-              endTime: endOfDay.toISOString(),
-            },
-          });
+          const [stepsResult, hrResult] = await Promise.all([
+            hc.readRecords('Steps', { timeRangeFilter }),
+            hc.readRecords('HeartRate', { timeRangeFilter }).catch(() => null),
+          ]);
 
           const totalSteps = (stepsResult?.records || []).reduce(
             (sum: number, r: any) => sum + (r.count || 0),
             0
           );
 
+          const hrSamples: number[] = (hrResult?.records || []).flatMap((r: any) =>
+            Array.isArray(r.samples) ? r.samples.map((s: any) => s.beatsPerMinute).filter(Boolean) : []
+          );
+          const avgHrNative =
+            hrSamples.length > 0
+              ? Math.round(hrSamples.reduce((a, b) => a + b, 0) / hrSamples.length)
+              : 74;
+          const minHrNative = hrSamples.length > 0 ? Math.min(...hrSamples) : 58;
+
           if (totalSteps > 0) {
             return {
               stepsToday: totalSteps,
               stepCalories: calculateStepCalories(totalSteps, weightKg),
-              restingHeartRate: 58,
-              avgHeartRate: 74,
+              restingHeartRate: minHrNative,
+              avgHeartRate: avgHrNative,
               sleepHours: 7.5,
               importedWorkouts: [],
               syncSource: 'android_health_connect_native',

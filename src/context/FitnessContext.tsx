@@ -1,5 +1,7 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as SecureStore from 'expo-secure-store';
 import {
   DailyHealthMetrics,
   FoodEntry,
@@ -15,6 +17,29 @@ import { ParsedFoodItem } from '../services/nutritionService';
 import { syncWithAmazfitHealthConnect } from '../services/healthConnectService';
 
 const STORAGE_KEY = '@argonfit_state_v1';
+const SECURE_API_KEY_STORAGE = 'argonfit_gemini_api_key';
+
+async function readSecureApiKey(): Promise<string> {
+  if (Platform.OS === 'web') return '';
+  try {
+    return (await SecureStore.getItemAsync(SECURE_API_KEY_STORAGE)) || '';
+  } catch {
+    return '';
+  }
+}
+
+async function writeSecureApiKey(key: string): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    if (key) {
+      await SecureStore.setItemAsync(SECURE_API_KEY_STORAGE, key);
+    } else {
+      await SecureStore.deleteItemAsync(SECURE_API_KEY_STORAGE);
+    }
+  } catch {
+    // Ignorar si el almacenamiento seguro no está disponible en el entorno actual
+  }
+}
 
 const DEFAULT_PROFILE: UserProfile = {
   name: 'Raven',
@@ -157,27 +182,50 @@ interface FitnessContextValue {
 const FitnessContext = createContext<FitnessContextValue | undefined>(undefined);
 
 export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const seed = buildInitialSeedData();
+  const [initialSeed] = useState(() => buildInitialSeedData());
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
-  const [foods, setFoods] = useState<FoodEntry[]>(seed.foods);
-  const [workouts, setWorkouts] = useState<WorkoutLogEntry[]>(seed.workouts);
+  const [foods, setFoods] = useState<FoodEntry[]>(() => initialSeed.foods);
+  const [workouts, setWorkouts] = useState<WorkoutLogEntry[]>(() => initialSeed.workouts);
   const [dailyMetrics, setDailyMetrics] = useState<Record<string, DailyHealthMetrics>>(
-    seed.dailyMetrics
+    () => initialSeed.dailyMetrics
   );
   const [hydrated, setHydrated] = useState(false);
+  const [todayDate, setTodayDate] = useState(() => getLocalDateString());
 
-  const todayDate = getLocalDateString();
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') {
+        const current = getLocalDateString();
+        setTodayDate((prev) => (prev !== current ? current : prev));
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     (async () => {
       try {
-        const raw = await AsyncStorage.getItem(STORAGE_KEY);
+        const [raw, secureKey] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEY),
+          readSecureApiKey(),
+        ]);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed.profile) setProfile(parsed.profile);
+          if (parsed.profile) {
+            const legacyKey = parsed.profile.geminiApiKey || '';
+            if (legacyKey && !secureKey && Platform.OS !== 'web') {
+              await writeSecureApiKey(legacyKey);
+            }
+            setProfile({
+              ...parsed.profile,
+              geminiApiKey: Platform.OS === 'web' ? legacyKey : secureKey || legacyKey,
+            });
+          }
           if (Array.isArray(parsed.foods)) setFoods(parsed.foods);
           if (Array.isArray(parsed.workouts)) setWorkouts(parsed.workouts);
           if (parsed.dailyMetrics) setDailyMetrics(parsed.dailyMetrics);
+        } else if (secureKey) {
+          setProfile((prev) => ({ ...prev, geminiApiKey: secureKey }));
         }
       } catch {
         // Usar seed por defecto
@@ -189,20 +237,35 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   useEffect(() => {
     if (!hydrated) return;
+    if (Platform.OS !== 'web') {
+      void writeSecureApiKey(profile.geminiApiKey || '');
+    }
+    const profileToPersist =
+      Platform.OS === 'web' ? profile : { ...profile, geminiApiKey: '' };
     AsyncStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ profile, foods, workouts, dailyMetrics })
+      JSON.stringify({ profile: profileToPersist, foods, workouts, dailyMetrics })
     ).catch(() => {});
   }, [profile, foods, workouts, dailyMetrics, hydrated]);
 
-  const todayFoods = foods.filter((f) => f.date === todayDate);
-  const todayWorkouts = workouts.filter((w) => w.date === todayDate);
-  const todayMetrics: DailyHealthMetrics = dailyMetrics[todayDate] || {
-    date: todayDate,
-    steps: 0,
-    stepCalories: 0,
-    waterMl: 0,
-  };
+  const todayFoods = useMemo(
+    () => foods.filter((f) => f.date === todayDate),
+    [foods, todayDate]
+  );
+  const todayWorkouts = useMemo(
+    () => workouts.filter((w) => w.date === todayDate),
+    [workouts, todayDate]
+  );
+  const todayMetrics: DailyHealthMetrics = useMemo(
+    () =>
+      dailyMetrics[todayDate] || {
+        date: todayDate,
+        steps: 0,
+        stepCalories: 0,
+        waterMl: 0,
+      },
+    [dailyMetrics, todayDate]
+  );
 
   const updateProfile = (partial: Partial<UserProfile>) => {
     setProfile((prev) => ({ ...prev, ...partial }));
