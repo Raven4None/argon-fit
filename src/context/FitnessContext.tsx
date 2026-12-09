@@ -4,11 +4,15 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import {
   DailyHealthMetrics,
+  FastingProtocolId,
+  FastingSession,
+  FastingState,
   FoodEntry,
   MealCategory,
   UserProfile,
   WorkoutLogEntry,
 } from '../types';
+import { FASTING_PROTOCOLS } from '../utils/fastingCalculator';
 import {
   calculateStepCalories,
   getLocalDateString,
@@ -116,7 +120,6 @@ function buildInitialSeedData() {
     });
   }
 
-  // Datos iniciales para HOY
   const todayStr = getLocalDateString(today);
   dailyMetrics[todayStr] = {
     date: todayStr,
@@ -160,11 +163,49 @@ function buildInitialSeedData() {
   return { foods, workouts, dailyMetrics };
 }
 
+function buildDefaultFastingState(): FastingState {
+  const now = Date.now();
+  const oneDayAgoEnd = new Date(now - 24 * 3600 * 1000);
+  const oneDayAgoStart = new Date(oneDayAgoEnd.getTime() - 16.5 * 3600 * 1000);
+
+  const twoDaysAgoEnd = new Date(now - 48 * 3600 * 1000);
+  const twoDaysAgoStart = new Date(twoDaysAgoEnd.getTime() - 15.8 * 3600 * 1000);
+
+  return {
+    selectedProtocol: '16:8',
+    customFastingHours: 16,
+    activeSession: null,
+    history: [
+      {
+        id: 'seed-fast-1',
+        protocol: '16:8',
+        targetHours: 16,
+        eatingWindowHours: 8,
+        startedAt: oneDayAgoStart.toISOString(),
+        endedAt: oneDayAgoEnd.toISOString(),
+        durationHours: 16.5,
+        completedGoal: true,
+      },
+      {
+        id: 'seed-fast-2',
+        protocol: '16:8',
+        targetHours: 16,
+        eatingWindowHours: 8,
+        startedAt: twoDaysAgoStart.toISOString(),
+        endedAt: twoDaysAgoEnd.toISOString(),
+        durationHours: 15.8,
+        completedGoal: false,
+      },
+    ],
+  };
+}
+
 interface FitnessContextValue {
   profile: UserProfile;
   foods: FoodEntry[];
   workouts: WorkoutLogEntry[];
   dailyMetrics: Record<string, DailyHealthMetrics>;
+  fasting: FastingState;
   todayDate: string;
   todayFoods: FoodEntry[];
   todayWorkouts: WorkoutLogEntry[];
@@ -177,18 +218,23 @@ interface FitnessContextValue {
   addWater: (mlDelta: number) => void;
   updateStepsManually: (steps: number) => void;
   triggerAmazfitSync: (preset?: 'daily_steps' | 'soccer_match' | 'morning_run' | 'swim_session') => Promise<string>;
+  setFastingProtocol: (protocol: FastingProtocolId, customHours?: number) => void;
+  startFasting: (offsetMinutesAgo?: number) => void;
+  endFasting: () => FastingSession | null;
 }
 
 const FitnessContext = createContext<FitnessContextValue | undefined>(undefined);
 
 export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [initialSeed] = useState(() => buildInitialSeedData());
+  const [defaultFasting] = useState(() => buildDefaultFastingState());
   const [profile, setProfile] = useState<UserProfile>(DEFAULT_PROFILE);
   const [foods, setFoods] = useState<FoodEntry[]>(() => initialSeed.foods);
   const [workouts, setWorkouts] = useState<WorkoutLogEntry[]>(() => initialSeed.workouts);
   const [dailyMetrics, setDailyMetrics] = useState<Record<string, DailyHealthMetrics>>(
     () => initialSeed.dailyMetrics
   );
+  const [fasting, setFasting] = useState<FastingState>(() => defaultFasting);
   const [hydrated, setHydrated] = useState(false);
   const [todayDate, setTodayDate] = useState(() => getLocalDateString());
 
@@ -224,6 +270,15 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (Array.isArray(parsed.foods)) setFoods(parsed.foods);
           if (Array.isArray(parsed.workouts)) setWorkouts(parsed.workouts);
           if (parsed.dailyMetrics) setDailyMetrics(parsed.dailyMetrics);
+          if (parsed.fasting) {
+            setFasting({
+              ...defaultFasting,
+              ...parsed.fasting,
+              history: Array.isArray(parsed.fasting.history)
+                ? parsed.fasting.history
+                : defaultFasting.history,
+            });
+          }
         } else if (secureKey) {
           setProfile((prev) => ({ ...prev, geminiApiKey: secureKey }));
         }
@@ -244,9 +299,9 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       Platform.OS === 'web' ? profile : { ...profile, geminiApiKey: '' };
     AsyncStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({ profile: profileToPersist, foods, workouts, dailyMetrics })
+      JSON.stringify({ profile: profileToPersist, foods, workouts, dailyMetrics, fasting })
     ).catch(() => {});
-  }, [profile, foods, workouts, dailyMetrics, hydrated]);
+  }, [profile, foods, workouts, dailyMetrics, fasting, hydrated]);
 
   const todayFoods = useMemo(
     () => foods.filter((f) => f.date === todayDate),
@@ -400,6 +455,69 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       : `Sincronizado con Amazfit Active 2 vía Health Connect: ${payload.stepsToday.toLocaleString()} pasos (${payload.stepCalories} kcal).`;
   };
 
+  const setFastingProtocol = (protocol: FastingProtocolId, customHours?: number) => {
+    setFasting((prev) => {
+      const clampedCustom =
+        typeof customHours === 'number'
+          ? Math.min(24, Math.max(12, Math.round(customHours)))
+          : prev.customFastingHours;
+      return {
+        ...prev,
+        selectedProtocol: protocol,
+        customFastingHours: clampedCustom,
+      };
+    });
+  };
+
+  const startFasting = (offsetMinutesAgo = 0) => {
+    setFasting((prev) => {
+      const proto = FASTING_PROTOCOLS.find((p) => p.id === prev.selectedProtocol);
+      const targetHours =
+        prev.selectedProtocol === 'custom'
+          ? prev.customFastingHours
+          : proto?.fastHours ?? 16;
+      const eatingWindowHours = Math.max(0, 24 - targetHours);
+      const startedAt = new Date(Date.now() - Math.max(0, offsetMinutesAgo) * 60000).toISOString();
+
+      const activeSession: FastingSession = {
+        id: `fast-${Date.now()}`,
+        protocol: prev.selectedProtocol,
+        targetHours,
+        eatingWindowHours,
+        startedAt,
+        completedGoal: false,
+      };
+
+      return {
+        ...prev,
+        activeSession,
+      };
+    });
+  };
+
+  const endFasting = (): FastingSession | null => {
+    if (!fasting.activeSession) return null;
+    const now = new Date();
+    const startMs = new Date(fasting.activeSession.startedAt).getTime();
+    const durationHours = Number(
+      Math.max(0.05, (now.getTime() - startMs) / (3600 * 1000)).toFixed(2)
+    );
+    const closedSession: FastingSession = {
+      ...fasting.activeSession,
+      endedAt: now.toISOString(),
+      durationHours,
+      completedGoal: durationHours >= fasting.activeSession.targetHours,
+    };
+
+    setFasting((prev) => ({
+      ...prev,
+      activeSession: null,
+      history: [closedSession, ...prev.history].slice(0, 30),
+    }));
+
+    return closedSession;
+  };
+
   return (
     <FitnessContext.Provider
       value={{
@@ -407,6 +525,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         foods,
         workouts,
         dailyMetrics,
+        fasting,
         todayDate,
         todayFoods,
         todayWorkouts,
@@ -419,6 +538,9 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         addWater,
         updateStepsManually,
         triggerAmazfitSync,
+        setFastingProtocol,
+        startFasting,
+        endFasting,
       }}
     >
       {children}

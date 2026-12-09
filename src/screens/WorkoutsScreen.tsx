@@ -7,6 +7,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  Vibration,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -15,8 +16,11 @@ import {
   AvailableTime,
   ClassicSportType,
   EquipmentMode,
+  ExerciseCatalogItem,
+  ExerciseWorkoutLog,
   FeaturedVideoRoutine,
   MuscleGroup,
+  SetLogItem,
 } from '../types';
 import {
   FEATURED_VIDEO_ROUTINES,
@@ -25,17 +29,36 @@ import {
   POPULAR_FITNESS_CHANNELS,
 } from '../data/exercises';
 import { estimateSportCalories } from '../utils/energyCalculator';
+import { RestTimerModal } from '../components/RestTimerModal';
+import { NativeAdCard } from '../components/NativeAdCard';
+
+interface SetDraft {
+  reps: number;
+  weightKg: number;
+  isFailure: boolean;
+}
+
+function parseDefaultReps(defaultReps: string): number {
+  const nums = defaultReps.match(/\d+/g);
+  if (!nums || nums.length === 0) return 10;
+  const first = parseInt(nums[0], 10);
+  if (nums.length > 1 && first < 10) {
+    return parseInt(nums[1], 10);
+  }
+  return first;
+}
 
 export const WorkoutsScreen: React.FC = () => {
   const { profile, todayWorkouts, addWorkoutEntry, removeWorkoutEntry } = useFitness();
 
   const [section, setSection] = useState<'routines' | 'videos' | 'sports'>('routines');
 
-  // Estado del Recomendador de Rutinas
+  // Estado del Recomendador de Rutinas y Contador Interactivo de Sets/Reps
   const [timeAvailable, setTimeAvailable] = useState<AvailableTime>(30);
   const [equipment, setEquipment] = useState<EquipmentMode>('gym');
   const [muscleGroup, setMuscleGroup] = useState<MuscleGroup>('push');
-  const [completedSetsMap, setCompletedSetsMap] = useState<Record<string, number>>({});
+  const [exerciseLogsMap, setExerciseLogsMap] = useState<Record<string, SetLogItem[]>>({});
+  const [draftInputsMap, setDraftInputsMap] = useState<Record<string, SetDraft>>({});
 
   // Control de guía técnica y demostración visual real (sin IA)
   const [expandedExerciseId, setExpandedExerciseId] = useState<string | null>(
@@ -44,8 +67,14 @@ export const WorkoutsScreen: React.FC = () => {
   const [animateFrames, setAnimateFrames] = useState<boolean>(false);
   const [frameIndex, setFrameIndex] = useState<0 | 1>(0);
 
-  // Temporizador de descanso en vivo
+  // Temporizador de descanso Pro (Modal + Banner minimizado)
   const [restTimerSec, setRestTimerSec] = useState<number>(0);
+  const [restTimerTotalSec, setRestTimerTotalSec] = useState<number>(60);
+  const [restModalVisible, setRestModalVisible] = useState<boolean>(false);
+  const [restContext, setRestContext] = useState<{
+    exerciseName: string;
+    lastSetSummary: string;
+  }>({ exerciseName: '', lastSetSummary: '' });
 
   // Estado de Deportes Clásicos (Fútbol, Correr, Natación, Caminar)
   const [selectedSport, setSelectedSport] = useState<ClassicSportType>('soccer');
@@ -60,7 +89,13 @@ export const WorkoutsScreen: React.FC = () => {
   useEffect(() => {
     if (restTimerSec <= 0) return;
     const id = setInterval(() => {
-      setRestTimerSec((s) => Math.max(0, s - 1));
+      setRestTimerSec((s) => {
+        if (s === 1) {
+          Vibration.vibrate(400);
+          return 0;
+        }
+        return Math.max(0, s - 1);
+      });
     }, 1000);
     return () => clearInterval(id);
   }, [restTimerSec]);
@@ -94,19 +129,99 @@ export const WorkoutsScreen: React.FC = () => {
     Linking.openURL(url).catch(() => {});
   };
 
-  const handleToggleSet = (exId: string, maxSets: number, restSeconds: number) => {
-    setCompletedSetsMap((prev) => {
-      const current = prev[exId] || 0;
-      const next = current >= maxSets ? 0 : current + 1;
-      if (next > current) {
-        setRestTimerSec(restSeconds);
-      }
-      return { ...prev, [exId]: next };
+  const getDraftForExercise = (ex: ExerciseCatalogItem): SetDraft => {
+    const existingDraft = draftInputsMap[ex.id];
+    if (existingDraft) return existingDraft;
+    return {
+      reps: parseDefaultReps(ex.defaultReps),
+      weightKg: equipment === 'calisthenics' ? 0 : 20,
+      isFailure: false,
+    };
+  };
+
+  const updateDraftForExercise = (
+    ex: ExerciseCatalogItem,
+    patch: Partial<SetDraft>
+  ) => {
+    const current = getDraftForExercise(ex);
+    setDraftInputsMap((prev) => ({
+      ...prev,
+      [ex.id]: {
+        ...current,
+        ...patch,
+        reps: Math.max(1, patch.reps ?? current.reps),
+        weightKg: Math.max(0, patch.weightKg ?? current.weightKg),
+      },
+    }));
+  };
+
+  const handleLogSet = (ex: ExerciseCatalogItem) => {
+    const draft = getDraftForExercise(ex);
+    const existingSets = exerciseLogsMap[ex.id] || [];
+    const setNumber = existingSets.length + 1;
+    const newSet: SetLogItem = {
+      id: `set-${ex.id}-${Date.now()}`,
+      setNumber,
+      reps: draft.reps,
+      weightKg: draft.weightKg,
+      isFailure: draft.isFailure,
+      completedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+
+    setExerciseLogsMap((prev) => ({
+      ...prev,
+      [ex.id]: [...(prev[ex.id] || []), newSet],
+    }));
+
+    setDraftInputsMap((prev) => ({
+      ...prev,
+      [ex.id]: { ...draft, isFailure: false },
+    }));
+
+    const weightLabel = draft.weightKg > 0 ? `${draft.weightKg} kg × ` : 'Peso corporal • ';
+    setRestContext({
+      exerciseName: ex.name,
+      lastSetSummary: `Serie ${setNumber} • ${weightLabel}${draft.reps} reps${
+        draft.isFailure ? ' 🔥 Fallo' : ''
+      }`,
+    });
+    setRestTimerTotalSec(ex.restSeconds);
+    setRestTimerSec(ex.restSeconds);
+    setRestModalVisible(true);
+  };
+
+  const handleRemoveLastSet = (exId: string) => {
+    setExerciseLogsMap((prev) => {
+      const list = prev[exId] || [];
+      if (list.length === 0) return prev;
+      return {
+        ...prev,
+        [exId]: list.slice(0, -1),
+      };
     });
   };
 
+  const totalSetsCompleted = Object.values(exerciseLogsMap).reduce(
+    (sum, sets) => sum + sets.length,
+    0
+  );
+  const totalVolumeKg = Math.round(
+    Object.values(exerciseLogsMap).reduce(
+      (sum, sets) =>
+        sum + sets.reduce((sAcc, st) => sAcc + st.reps * st.weightKg, 0),
+      0
+    )
+  );
+
   const handleFinishRoutine = () => {
-    const totalSetsCompleted = Object.values(completedSetsMap).reduce((s, n) => s + n, 0);
+    const exerciseDetails: ExerciseWorkoutLog[] = routine.exercises
+      .map((ex) => ({
+        exerciseId: ex.id,
+        exerciseName: ex.name,
+        sets: exerciseLogsMap[ex.id] || [],
+      }))
+      .filter((item) => item.sets.length > 0);
+
     addWorkoutEntry({
       title: routine.title,
       sportType: 'weights',
@@ -116,10 +231,14 @@ export const WorkoutsScreen: React.FC = () => {
       muscleGroups: [MUSCLE_GROUP_LABELS[muscleGroup].label],
       equipmentUsed: equipment,
       setsCompleted: totalSetsCompleted || routine.exercises.length * 3,
+      totalVolumeKg: totalVolumeKg > 0 ? totalVolumeKg : undefined,
+      exerciseDetails: exerciseDetails.length > 0 ? exerciseDetails : undefined,
       source: 'routine',
     });
-    setCompletedSetsMap({});
+    setExerciseLogsMap({});
+    setDraftInputsMap({});
     setRestTimerSec(0);
+    setRestModalVisible(false);
   };
 
   const handleLogVideoRoutine = (vidRoutine: FeaturedVideoRoutine) => {
@@ -175,8 +294,9 @@ export const WorkoutsScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.pageTitle}>Entrenamientos, Videos y Deportes</Text>
+    <View style={styles.container}>
+      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+        <Text style={styles.pageTitle}>Entrenamientos, Videos y Deportes</Text>
       <Text style={styles.pageSubtitle}>
         Fotos reales (sin IA), videos demostrativos de YouTube, canales top y deportes clásicos
       </Text>
@@ -333,18 +453,24 @@ export const WorkoutsScreen: React.FC = () => {
             </View>
           </View>
 
-          {/* Temporizador de Descanso en Vivo */}
-          {restTimerSec > 0 && (
+          {/* Temporizador de Descanso Minimizado */}
+          {restTimerSec > 0 && !restModalVisible && (
             <View style={styles.timerBanner}>
               <Ionicons name="timer-outline" size={22} color="#10B981" />
               <View style={{ flex: 1 }}>
                 <Text style={styles.timerTitle}>
-                  Descanso activo: {restTimerSec} segundos
+                  Descanso activo: {restTimerSec}s
                 </Text>
-                <Text style={styles.timerSub}>
-                  Respira profundo y prepárate para la siguiente serie
+                <Text style={styles.timerSub} numberOfLines={1}>
+                  {restContext.exerciseName || 'Prepárate para la siguiente serie'}
                 </Text>
               </View>
+              <TouchableOpacity
+                style={styles.openTimerBtn}
+                onPress={() => setRestModalVisible(true)}
+              >
+                <Text style={styles.openTimerText}>Abrir Reloj</Text>
+              </TouchableOpacity>
               <TouchableOpacity
                 style={styles.skipTimerBtn}
                 onPress={() => setRestTimerSec(0)}
@@ -394,9 +520,27 @@ export const WorkoutsScreen: React.FC = () => {
               </TouchableOpacity>
             </View>
 
+            <View style={styles.routineProgressStrip}>
+              <View style={styles.routineProgItem}>
+                <Text style={styles.routineProgLabel}>Series Completadas</Text>
+                <Text style={styles.routineProgVal}>{totalSetsCompleted}</Text>
+              </View>
+              <View style={styles.routineProgDivider} />
+              <View style={styles.routineProgItem}>
+                <Text style={styles.routineProgLabel}>Volumen Total</Text>
+                <Text style={[styles.routineProgVal, { color: '#38BDF8' }]}>
+                  {totalVolumeKg.toLocaleString()} kg
+                </Text>
+              </View>
+            </View>
+
             {routine.exercises.map((ex, idx) => {
-              const doneSets = completedSetsMap[ex.id] || 0;
-              const isAllDone = doneSets >= ex.recommendedSets;
+              const loggedSets = exerciseLogsMap[ex.id] || [];
+              const draft = getDraftForExercise(ex);
+              const exVolume = Math.round(
+                loggedSets.reduce((sum, st) => sum + st.reps * st.weightKg, 0)
+              );
+              const isAllDone = loggedSets.length >= ex.recommendedSets;
               const isExpanded = expandedExerciseId === ex.id;
 
               return (
@@ -412,11 +556,8 @@ export const WorkoutsScreen: React.FC = () => {
                         {ex.equipmentLabel}
                       </Text>
                     </View>
-                    <TouchableOpacity
+                    <View
                       style={[styles.setCounterBtn, isAllDone && styles.setCounterBtnDone]}
-                      onPress={() =>
-                        handleToggleSet(ex.id, ex.recommendedSets, ex.restSeconds)
-                      }
                     >
                       <Text
                         style={[
@@ -424,10 +565,16 @@ export const WorkoutsScreen: React.FC = () => {
                           isAllDone && { color: '#020617' },
                         ]}
                       >
-                        {doneSets}/{ex.recommendedSets} series
+                        {loggedSets.length}/{ex.recommendedSets} series
                       </Text>
-                    </TouchableOpacity>
+                    </View>
                   </View>
+
+                  {exVolume > 0 && (
+                    <Text style={styles.exVolumeTag}>
+                      Volumen acumulado: {exVolume.toLocaleString()} kg
+                    </Text>
+                  )}
 
                   <View style={styles.secondaryMusclesRow}>
                     {ex.secondaryMuscles.map((m, i) => (
@@ -488,6 +635,154 @@ export const WorkoutsScreen: React.FC = () => {
 
                   <Text style={styles.exInstructions}>{ex.instructions}</Text>
                   <Text style={styles.exTip}>💡 Clave postural: {ex.proTip}</Text>
+
+                  {/* Registro Interactivo de Series, Peso y Repeticiones */}
+                  <View style={styles.setLoggerBox}>
+                    {loggedSets.length > 0 && (
+                      <View style={styles.loggedSetsList}>
+                        {loggedSets.map((st, sIdx) => {
+                          const isLast = sIdx === loggedSets.length - 1;
+                          return (
+                            <View key={st.id} style={styles.loggedSetRow}>
+                              <Text style={styles.loggedSetLabel}>
+                                Serie {st.setNumber}:{' '}
+                                <Text style={styles.loggedSetVal}>
+                                  {st.weightKg > 0 ? `${st.weightKg} kg × ` : ''}
+                                  {st.reps} reps
+                                </Text>
+                                {st.isFailure ? ' 🔥 Fallo' : ''}
+                              </Text>
+                              {isLast && (
+                                <TouchableOpacity
+                                  onPress={() => handleRemoveLastSet(ex.id)}
+                                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                                >
+                                  <Ionicons name="backspace-outline" size={16} color="#F87171" />
+                                </TouchableOpacity>
+                              )}
+                            </View>
+                          );
+                        })}
+                      </View>
+                    )}
+
+                    <View style={styles.draftHeaderRow}>
+                      <Text style={styles.draftTitle}>
+                        Registrar Serie #{loggedSets.length + 1}
+                      </Text>
+                      <TouchableOpacity
+                        style={[
+                          styles.failureChip,
+                          draft.isFailure && styles.failureChipActive,
+                        ]}
+                        onPress={() =>
+                          updateDraftForExercise(ex, { isFailure: !draft.isFailure })
+                        }
+                      >
+                        <Text
+                          style={[
+                            styles.failureChipText,
+                            draft.isFailure && styles.failureChipTextActive,
+                          ]}
+                        >
+                          🔥 Fallo
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <View style={styles.steppersRow}>
+                      {/* Control de Peso (kg) */}
+                      <View style={styles.stepperBlock}>
+                        <Text style={styles.stepperLabel}>
+                          Peso (kg){draft.weightKg === 0 ? ' • Corporal' : ''}
+                        </Text>
+                        <View style={styles.stepperControls}>
+                          <TouchableOpacity
+                            style={styles.stepperBtn}
+                            onPress={() =>
+                              updateDraftForExercise(ex, {
+                                weightKg: Math.max(0, draft.weightKg - 2.5),
+                              })
+                            }
+                          >
+                            <Text style={styles.stepperBtnText}>-2.5</Text>
+                          </TouchableOpacity>
+
+                          <TextInput
+                            style={styles.stepperInput}
+                            keyboardType="decimal-pad"
+                            value={String(draft.weightKg)}
+                            onChangeText={(txt) => {
+                              const val = parseFloat(txt.replace(',', '.'));
+                              updateDraftForExercise(ex, {
+                                weightKg: Number.isNaN(val) ? 0 : val,
+                              });
+                            }}
+                          />
+
+                          <TouchableOpacity
+                            style={styles.stepperBtn}
+                            onPress={() =>
+                              updateDraftForExercise(ex, {
+                                weightKg: draft.weightKg + 2.5,
+                              })
+                            }
+                          >
+                            <Text style={styles.stepperBtnText}>+2.5</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+
+                      {/* Control de Repeticiones */}
+                      <View style={styles.stepperBlock}>
+                        <Text style={styles.stepperLabel}>Repeticiones</Text>
+                        <View style={styles.stepperControls}>
+                          <TouchableOpacity
+                            style={styles.stepperBtn}
+                            onPress={() =>
+                              updateDraftForExercise(ex, {
+                                reps: Math.max(1, draft.reps - 1),
+                              })
+                            }
+                          >
+                            <Text style={styles.stepperBtnText}>-1</Text>
+                          </TouchableOpacity>
+
+                          <TextInput
+                            style={styles.stepperInput}
+                            keyboardType="numeric"
+                            value={String(draft.reps)}
+                            onChangeText={(txt) => {
+                              const val = parseInt(txt, 10);
+                              updateDraftForExercise(ex, {
+                                reps: Number.isNaN(val) ? 1 : Math.max(1, val),
+                              });
+                            }}
+                          />
+
+                          <TouchableOpacity
+                            style={styles.stepperBtn}
+                            onPress={() =>
+                              updateDraftForExercise(ex, { reps: draft.reps + 1 })
+                            }
+                          >
+                            <Text style={styles.stepperBtnText}>+1</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    </View>
+
+                    <TouchableOpacity
+                      style={styles.logSetPrimaryBtn}
+                      onPress={() => handleLogSet(ex)}
+                      activeOpacity={0.85}
+                    >
+                      <Ionicons name="checkmark-circle" size={17} color="#020617" />
+                      <Text style={styles.logSetPrimaryText}>
+                        Completar Serie #{loggedSets.length + 1} + Descanso ({ex.restSeconds}s)
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
 
                   {/* Botones de Video Demostrativo en YouTube */}
                   <View style={styles.youtubeRow}>
@@ -683,6 +978,8 @@ export const WorkoutsScreen: React.FC = () => {
               </TouchableOpacity>
             ))}
           </View>
+
+          <NativeAdCard placement="feed" />
         </>
       )}
 
@@ -875,7 +1172,10 @@ export const WorkoutsScreen: React.FC = () => {
               <View style={{ flex: 1 }}>
                 <Text style={styles.exName}>{w.title}</Text>
                 <Text style={styles.exMeta}>
-                  {w.durationMinutes} min • {w.avgHeartRate ? `${w.avgHeartRate} bpm • ` : ''}
+                  {w.durationMinutes} min •{' '}
+                  {w.setsCompleted ? `${w.setsCompleted} series • ` : ''}
+                  {w.totalVolumeKg ? `${w.totalVolumeKg.toLocaleString()} kg • ` : ''}
+                  {w.avgHeartRate ? `${w.avgHeartRate} bpm • ` : ''}
                   {w.source === 'amazfit_health_connect' ? '⌚ Amazfit Active 2' : '📱 App'}
                 </Text>
               </View>
@@ -888,6 +1188,28 @@ export const WorkoutsScreen: React.FC = () => {
         )}
       </View>
     </ScrollView>
+
+    <RestTimerModal
+      visible={restModalVisible}
+      remainingSec={restTimerSec}
+      totalSec={restTimerTotalSec}
+      exerciseName={restContext.exerciseName}
+      lastSetSummary={restContext.lastSetSummary}
+      onAdjustSeconds={(delta) => {
+        setRestTimerSec((s) => Math.max(0, s + delta));
+        setRestTimerTotalSec((t) => Math.max(15, t + delta));
+      }}
+      onSelectPreset={(sec) => {
+        setRestTimerTotalSec(sec);
+        setRestTimerSec(sec);
+      }}
+      onMinimize={() => setRestModalVisible(false)}
+      onSkipOrFinish={() => {
+        setRestTimerSec(0);
+        setRestModalVisible(false);
+      }}
+    />
+    </View>
   );
 };
 
@@ -1619,5 +1941,173 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     marginRight: 6,
+  },
+  openTimerBtn: {
+    backgroundColor: '#10B981',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  openTimerText: {
+    color: '#020617',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  routineProgressStrip: {
+    flexDirection: 'row',
+    backgroundColor: '#020617',
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    alignItems: 'center',
+  },
+  routineProgItem: {
+    flex: 1,
+    alignItems: 'center',
+  },
+  routineProgDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: '#1E293B',
+  },
+  routineProgLabel: {
+    color: '#64748B',
+    fontSize: 10,
+    fontWeight: '600',
+  },
+  routineProgVal: {
+    color: '#10B981',
+    fontSize: 16,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  exVolumeTag: {
+    color: '#38BDF8',
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 6,
+  },
+  setLoggerBox: {
+    backgroundColor: '#0F172A',
+    borderRadius: 12,
+    padding: 11,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+  },
+  loggedSetsList: {
+    gap: 6,
+    marginBottom: 10,
+  },
+  loggedSetRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#020617',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+  },
+  loggedSetLabel: {
+    color: '#94A3B8',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  loggedSetVal: {
+    color: '#10B981',
+    fontWeight: '800',
+  },
+  draftHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  draftTitle: {
+    color: '#E2E8F0',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  failureChip: {
+    backgroundColor: '#020617',
+    borderWidth: 1,
+    borderColor: '#334155',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  failureChipActive: {
+    backgroundColor: 'rgba(249, 115, 22, 0.18)',
+    borderColor: '#F97316',
+  },
+  failureChipText: {
+    color: '#94A3B8',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  failureChipTextActive: {
+    color: '#FB923C',
+  },
+  steppersRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 10,
+  },
+  stepperBlock: {
+    flex: 1,
+  },
+  stepperLabel: {
+    color: '#64748B',
+    fontSize: 10,
+    fontWeight: '700',
+    marginBottom: 5,
+  },
+  stepperControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#020617',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    padding: 3,
+    gap: 4,
+  },
+  stepperBtn: {
+    backgroundColor: '#1E293B',
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+    borderRadius: 7,
+  },
+  stepperBtnText: {
+    color: '#38BDF8',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  stepperInput: {
+    flex: 1,
+    color: '#F8FAFC',
+    fontSize: 14,
+    fontWeight: '800',
+    textAlign: 'center',
+    paddingVertical: 4,
+  },
+  logSetPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#10B981',
+    paddingVertical: 10,
+    borderRadius: 10,
+    gap: 6,
+  },
+  logSetPrimaryText: {
+    color: '#020617',
+    fontSize: 12,
+    fontWeight: '800',
   },
 });

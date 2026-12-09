@@ -1,3 +1,5 @@
+export type AppTabKey = 'dashboard' | 'nutrition' | 'fasting' | 'workouts' | 'analytics';
+
 export type GoalType = 'deficit' | 'maintenance' | 'surplus';
 export type SexType = 'male' | 'female';
 export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active' | 'athlete';
@@ -92,6 +94,21 @@ export interface FeaturedVideoRoutine {
   level: string;
 }
 
+export interface SetLogItem {
+  id: string;
+  setNumber: number;
+  reps: number;
+  weightKg: number;
+  isFailure?: boolean;
+  completedAt: string;
+}
+
+export interface ExerciseWorkoutLog {
+  exerciseId: string;
+  exerciseName: string;
+  sets: SetLogItem[];
+}
+
 export interface WorkoutLogEntry {
   id: string;
   date: string; // YYYY-MM-DD
@@ -110,6 +127,8 @@ export interface WorkoutLogEntry {
   muscleGroups?: string[];
   equipmentUsed?: EquipmentMode;
   setsCompleted?: number;
+  totalVolumeKg?: number;
+  exerciseDetails?: ExerciseWorkoutLog[];
   source: 'manual' | 'routine' | 'amazfit_health_connect';
   externalId?: string; // For deduplication with Health Connect / Zepp
 }
@@ -123,4 +142,24 @@ export interface DailyHealthMetrics {
   sleepHours?: number;
   waterMl: number;
   weightKg?: number;
+}
+
+export type FastingProtocolId = '14:10' | '16:8' | '18:6' | '20:4' | 'custom';
+
+export interface FastingSession {
+  id: string;
+  protocol: FastingProtocolId;
+  targetHours: number;
+  eatingWindowHours: number;
+  startedAt: string;
+  endedAt?: string;
+  durationHours?: number;
+  completedGoal: boolean;
+}
+
+export interface FastingState {
+  selectedProtocol: FastingProtocolId;
+  customFastingHours: number;
+  activeSession: FastingSession | null;
+  history: FastingSession[];
 }

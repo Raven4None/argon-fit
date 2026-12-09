@@ -11,28 +11,34 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FitnessProvider } from './src/context/FitnessContext';
+import { AppTabKey } from './src/types';
 import { DashboardScreen } from './src/screens/DashboardScreen';
 import { NutritionScreen } from './src/screens/NutritionScreen';
+import { FastingScreen } from './src/screens/FastingScreen';
 import { WorkoutsScreen } from './src/screens/WorkoutsScreen';
 import { AnalyticsProfileScreen } from './src/screens/AnalyticsProfileScreen';
 
-type TabKey = 'dashboard' | 'nutrition' | 'workouts' | 'analytics';
-
 export default function App() {
-  const [activeTab, setActiveTab] = useState<TabKey>('dashboard');
+  const [activeTab, setActiveTab] = useState<AppTabKey>('dashboard');
 
-  const tabs: { key: TabKey; label: string; icon: any; activeIcon: any }[] = [
+  const tabs: { key: AppTabKey; label: string; icon: any; activeIcon: any }[] = [
     {
       key: 'dashboard',
-      label: 'Balance Hoy',
+      label: 'Balance',
       icon: 'speedometer-outline',
       activeIcon: 'speedometer',
     },
     {
       key: 'nutrition',
-      label: 'Nutrición IA',
+      label: 'Nutrición',
       icon: 'restaurant-outline',
       activeIcon: 'restaurant',
+    },
+    {
+      key: 'fasting',
+      label: 'Ayuno',
+      icon: 'timer-outline',
+      activeIcon: 'timer',
     },
     {
       key: 'workouts',
@@ -42,7 +48,7 @@ export default function App() {
     },
     {
       key: 'analytics',
-      label: 'Semanal/Mes',
+      label: 'Resumen',
       icon: 'stats-chart-outline',
       activeIcon: 'stats-chart',
     },
@@ -58,7 +64,10 @@ export default function App() {
             {activeTab === 'dashboard' && (
               <DashboardScreen onNavigate={(t) => setActiveTab(t)} />
             )}
-            {activeTab === 'nutrition' && <NutritionScreen />}
+            {activeTab === 'nutrition' && (
+              <NutritionScreen onNavigate={(t) => setActiveTab(t)} />
+            )}
+            {activeTab === 'fasting' && <FastingScreen />}
             {activeTab === 'workouts' && <WorkoutsScreen />}
             {activeTab === 'analytics' && <AnalyticsProfileScreen />}
           </View>
@@ -127,7 +136,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconPill: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 16,
   },
@@ -136,7 +145,7 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     color: '#64748B',
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '600',
     marginTop: 2,
   },

@@ -12,7 +12,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useFitness } from '../context/FitnessContext';
-import { MealCategory } from '../types';
+import { AppTabKey, MealCategory } from '../types';
 import {
   analyzeFoodByPhoto,
   analyzeFoodByText,
@@ -22,8 +22,17 @@ import {
   searchOpenFoodFacts,
 } from '../services/nutritionService';
 
-export const NutritionScreen: React.FC = () => {
-  const { profile, todayFoods, addFoodEntries, removeFoodEntry } = useFitness();
+interface NutritionScreenProps {
+  onNavigate?: (tab: AppTabKey) => void;
+}
+
+export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) => {
+  const { profile, todayFoods, fasting, endFasting, addFoodEntries, removeFoodEntry } =
+    useFitness();
+
+  const activeFastHours = fasting.activeSession
+    ? (Date.now() - new Date(fasting.activeSession.startedAt).getTime()) / (3600 * 1000)
+    : 0;
 
   const [mode, setMode] = useState<'ai' | 'scanner' | 'search'>('ai');
   const [mealCategory, setMealCategory] = useState<MealCategory>('lunch');
@@ -130,6 +139,36 @@ export const NutritionScreen: React.FC = () => {
       <Text style={styles.pageSubtitle}>
         Registra por texto libre/foto con IA o escanea códigos de barras con OpenFoodFacts
       </Text>
+
+      {fasting.activeSession && (
+        <View style={styles.fastingNoticeBanner}>
+          <Ionicons name="timer-outline" size={19} color="#F59E0B" />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.fastingNoticeTitle}>
+              Ventana de ayuno activa ({activeFastHours.toFixed(1)}h transcurridas)
+            </Text>
+            <Text style={styles.fastingNoticeSub}>
+              Si vas a comer ahora, puedes finalizar tu ayuno con un toque.
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.breakFastBtn}
+            onPress={() => {
+              endFasting();
+            }}
+          >
+            <Text style={styles.breakFastBtnText}>Romper Ayuno</Text>
+          </TouchableOpacity>
+          {onNavigate && (
+            <TouchableOpacity
+              style={styles.viewFastBtn}
+              onPress={() => onNavigate('fasting')}
+            >
+              <Text style={styles.viewFastBtnText}>Ver</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
 
       {/* Selector de Momento del Día */}
       <View style={styles.mealCategoryRow}>
@@ -715,5 +754,48 @@ const styles = StyleSheet.create({
     color: '#10B981',
     fontSize: 12,
     fontWeight: '800',
+  },
+  fastingNoticeBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    borderWidth: 1,
+    borderColor: '#F59E0B66',
+    borderRadius: 14,
+    padding: 11,
+    marginBottom: 14,
+    gap: 8,
+  },
+  fastingNoticeTitle: {
+    color: '#FBBF24',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  fastingNoticeSub: {
+    color: '#E2E8F0',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  breakFastBtn: {
+    backgroundColor: '#F59E0B',
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 9,
+  },
+  breakFastBtnText: {
+    color: '#020617',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  viewFastBtn: {
+    backgroundColor: '#1E293B',
+    paddingHorizontal: 9,
+    paddingVertical: 7,
+    borderRadius: 9,
+  },
+  viewFastBtnText: {
+    color: '#F8FAFC',
+    fontSize: 11,
+    fontWeight: '700',
   },
 });

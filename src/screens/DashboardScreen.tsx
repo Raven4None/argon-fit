@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -10,13 +10,19 @@ import {
 import Svg, { Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { useFitness } from '../context/FitnessContext';
+import { AppTabKey } from '../types';
 import {
   calculateDynamicTDEE,
   calculateMacroTargets,
 } from '../utils/energyCalculator';
+import {
+  FASTING_PROTOCOLS,
+  formatDurationHMS,
+  getMetabolicStage,
+} from '../utils/fastingCalculator';
 
 interface Props {
-  onNavigate: (tab: 'dashboard' | 'nutrition' | 'workouts' | 'analytics') => void;
+  onNavigate: (tab: AppTabKey) => void;
 }
 
 export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
@@ -25,9 +31,32 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
     todayFoods,
     todayWorkouts,
     todayMetrics,
+    fasting,
     addWater,
     triggerAmazfitSync,
   } = useFitness();
+
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!fasting.activeSession) return;
+    setNowMs(Date.now());
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [fasting.activeSession]);
+
+  const activeFast = fasting.activeSession;
+  const fastElapsedMs = activeFast
+    ? Math.max(0, nowMs - new Date(activeFast.startedAt).getTime())
+    : 0;
+  const fastStage = getMetabolicStage(fastElapsedMs / (3600 * 1000)).current;
+  const selectedProto =
+    FASTING_PROTOCOLS.find((p) => p.id === fasting.selectedProtocol) || FASTING_PROTOCOLS[1];
+  const fastTargetHours = activeFast
+    ? activeFast.targetHours
+    : fasting.selectedProtocol === 'custom'
+    ? fasting.customFastingHours
+    : selectedProto.fastHours;
 
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState<string | null>(null);
@@ -377,6 +406,47 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
           </View>
         </View>
       </View>
+
+      {/* Tarjeta Compacta de Ayuno Intermitente */}
+      <TouchableOpacity
+        style={styles.fastingSummaryCard}
+        onPress={() => onNavigate('fasting')}
+        activeOpacity={0.85}
+      >
+        <View
+          style={[
+            styles.fastingIconCircle,
+            {
+              backgroundColor: activeFast
+                ? `${fastStage.color}22`
+                : 'rgba(148, 163, 184, 0.14)',
+            },
+          ]}
+        >
+          <Ionicons
+            name={activeFast ? fastStage.icon : 'timer-outline'}
+            size={20}
+            color={activeFast ? fastStage.color : '#94A3B8'}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.fastingCardTitle}>
+            {activeFast
+              ? `Ayuno ${activeFast.protocol} en curso • ${formatDurationHMS(fastElapsedMs)}`
+              : `Ayuno Intermitente (${fastTargetHours}:${Math.max(0, 24 - fastTargetHours)})`}
+          </Text>
+          <Text style={styles.fastingCardSub}>
+            {activeFast
+              ? `${fastStage.title} • Meta ${activeFast.targetHours}h`
+              : 'Listo para iniciar ventana de ayuno'}
+          </Text>
+        </View>
+        <View style={styles.fastingCtaPill}>
+          <Text style={styles.fastingCtaText}>
+            {activeFast ? 'Ver' : 'Iniciar'}
+          </Text>
+        </View>
+      </TouchableOpacity>
 
       {/* Shortcut CTA Buttons */}
       <View style={styles.ctaRow}>
@@ -858,6 +928,47 @@ const styles = StyleSheet.create({
   logItemKcal: {
     color: '#10B981',
     fontSize: 13,
+    fontWeight: '800',
+  },
+  fastingSummaryCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0F172A',
+    borderRadius: 16,
+    padding: 13,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    marginBottom: 14,
+    gap: 10,
+  },
+  fastingIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fastingCardTitle: {
+    color: '#F8FAFC',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  fastingCardSub: {
+    color: '#94A3B8',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  fastingCtaPill: {
+    backgroundColor: 'rgba(16, 185, 129, 0.14)',
+    borderWidth: 1,
+    borderColor: '#10B98166',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  fastingCtaText: {
+    color: '#10B981',
+    fontSize: 11,
     fontWeight: '800',
   },
 });
