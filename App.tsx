@@ -8,115 +8,139 @@ import {
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { FitnessProvider } from './src/context/FitnessContext';
 import { AppTabKey } from './src/types';
+import { ErrorBoundary } from './src/components/ErrorBoundary';
 import { DashboardScreen } from './src/screens/DashboardScreen';
 import { NutritionScreen } from './src/screens/NutritionScreen';
 import { FastingScreen } from './src/screens/FastingScreen';
 import { WorkoutsScreen } from './src/screens/WorkoutsScreen';
 import { AnalyticsProfileScreen } from './src/screens/AnalyticsProfileScreen';
+import { COLORS } from './src/theme/tokens';
 
-export default function App() {
+const TABS: {
+  key: AppTabKey;
+  label: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  activeIcon: keyof typeof Ionicons.glyphMap;
+}[] = [
+  {
+    key: 'dashboard',
+    label: 'Balance',
+    icon: 'speedometer-outline',
+    activeIcon: 'speedometer',
+  },
+  {
+    key: 'nutrition',
+    label: 'Nutrición',
+    icon: 'restaurant-outline',
+    activeIcon: 'restaurant',
+  },
+  {
+    key: 'fasting',
+    label: 'Ayuno',
+    icon: 'timer-outline',
+    activeIcon: 'timer',
+  },
+  {
+    key: 'workouts',
+    label: 'Entrenar',
+    icon: 'barbell-outline',
+    activeIcon: 'barbell',
+  },
+  {
+    key: 'analytics',
+    label: 'Resumen',
+    icon: 'stats-chart-outline',
+    activeIcon: 'stats-chart',
+  },
+];
+
+const MainShell: React.FC = () => {
   const [activeTab, setActiveTab] = useState<AppTabKey>('dashboard');
-
-  const tabs: { key: AppTabKey; label: string; icon: any; activeIcon: any }[] = [
-    {
-      key: 'dashboard',
-      label: 'Balance',
-      icon: 'speedometer-outline',
-      activeIcon: 'speedometer',
-    },
-    {
-      key: 'nutrition',
-      label: 'Nutrición',
-      icon: 'restaurant-outline',
-      activeIcon: 'restaurant',
-    },
-    {
-      key: 'fasting',
-      label: 'Ayuno',
-      icon: 'timer-outline',
-      activeIcon: 'timer',
-    },
-    {
-      key: 'workouts',
-      label: 'Entrenar',
-      icon: 'barbell-outline',
-      activeIcon: 'barbell',
-    },
-    {
-      key: 'analytics',
-      label: 'Resumen',
-      icon: 'stats-chart-outline',
-      activeIcon: 'stats-chart',
-    },
-  ];
+  const insets = useSafeAreaInsets();
 
   return (
-    <SafeAreaProvider>
-      <FitnessProvider>
-        <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-          <StatusBar style="light" />
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+      <StatusBar style="light" />
 
-          <View style={styles.mainContent}>
-            {activeTab === 'dashboard' && (
-              <DashboardScreen onNavigate={(t) => setActiveTab(t)} />
-            )}
-            {activeTab === 'nutrition' && (
-              <NutritionScreen onNavigate={(t) => setActiveTab(t)} />
-            )}
-            {activeTab === 'fasting' && <FastingScreen />}
-            {activeTab === 'workouts' && <WorkoutsScreen />}
-            {activeTab === 'analytics' && <AnalyticsProfileScreen />}
-          </View>
+      <View style={styles.mainContent}>
+        <ErrorBoundary>
+          {activeTab === 'dashboard' && (
+            <DashboardScreen onNavigate={(t) => setActiveTab(t)} />
+          )}
+          {activeTab === 'nutrition' && (
+            <NutritionScreen onNavigate={(t) => setActiveTab(t)} />
+          )}
+          {activeTab === 'fasting' && <FastingScreen />}
+          {activeTab === 'workouts' && <WorkoutsScreen />}
+          {activeTab === 'analytics' && <AnalyticsProfileScreen />}
+        </ErrorBoundary>
+      </View>
 
-          {/* Barra de Navegación Inferior Optimizada para Pixel 9 Pro */}
-          <View style={styles.bottomBar}>
-            {tabs.map((tab) => {
-              const isFocused = activeTab === tab.key;
-              return (
-                <TouchableOpacity
-                  key={tab.key}
-                  style={styles.tabItem}
-                  onPress={() => setActiveTab(tab.key)}
-                  activeOpacity={0.8}
-                >
-                  <View
-                    style={[
-                      styles.iconPill,
-                      isFocused && styles.iconPillActive,
-                    ]}
-                  >
-                    <Ionicons
-                      name={isFocused ? tab.activeIcon : tab.icon}
-                      size={20}
-                      color={isFocused ? '#10B981' : '#64748B'}
-                    />
-                  </View>
-                  <Text
-                    style={[
-                      styles.tabLabel,
-                      isFocused && styles.tabLabelActive,
-                    ]}
-                  >
-                    {tab.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </SafeAreaView>
-      </FitnessProvider>
-    </SafeAreaProvider>
+      <View
+        style={[
+          styles.bottomBar,
+          { paddingBottom: Math.max(insets.bottom, 10) },
+        ]}
+        accessibilityRole="tablist"
+      >
+        {TABS.map((tab) => {
+          const isFocused = activeTab === tab.key;
+          return (
+            <TouchableOpacity
+              key={tab.key}
+              style={styles.tabItem}
+              onPress={() => setActiveTab(tab.key)}
+              activeOpacity={0.8}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isFocused }}
+              accessibilityLabel={tab.label}
+            >
+              <View
+                style={[styles.iconPill, isFocused && styles.iconPillActive]}
+              >
+                <Ionicons
+                  name={isFocused ? tab.activeIcon : tab.icon}
+                  size={20}
+                  color={isFocused ? COLORS.primary : COLORS.textMuted}
+                />
+              </View>
+              <Text
+                style={[styles.tabLabel, isFocused && styles.tabLabelActive]}
+              >
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </SafeAreaView>
+  );
+};
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <SafeAreaProvider>
+        <FitnessProvider>
+          <MainShell />
+        </FitnessProvider>
+      </SafeAreaProvider>
+    </ErrorBoundary>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#020617',
+    backgroundColor: COLORS.bgPrimary,
     paddingTop: Platform.OS === 'android' ? RNStatusBar.currentHeight || 0 : 0,
   },
   mainContent: {
@@ -124,14 +148,14 @@ const styles = StyleSheet.create({
   },
   bottomBar: {
     flexDirection: 'row',
-    backgroundColor: '#0F172A',
+    backgroundColor: COLORS.bgSurface,
     borderTopWidth: 1,
-    borderTopColor: '#1E293B',
-    paddingVertical: 8,
-    paddingBottom: Platform.OS === 'ios' ? 20 : 12,
+    borderTopColor: COLORS.border,
+    paddingTop: 8,
   },
   tabItem: {
     flex: 1,
+    minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -141,16 +165,16 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   iconPillActive: {
-    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    backgroundColor: COLORS.primarySoft,
   },
   tabLabel: {
-    color: '#64748B',
-    fontSize: 10.5,
+    color: COLORS.textMuted,
+    fontSize: 11,
     fontWeight: '600',
     marginTop: 2,
   },
   tabLabelActive: {
-    color: '#10B981',
+    color: COLORS.primary,
     fontWeight: '800',
   },
 });

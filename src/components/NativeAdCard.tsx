@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { COLORS, HIT_SLOP } from '../theme/tokens';
 
 export type AdPlacement = 'rest_timer' | 'fasting_complete' | 'feed';
 
@@ -84,9 +85,11 @@ export const NativeAdCard: React.FC<NativeAdCardProps> = ({ placement, compact =
           <Text style={styles.sponsoredTag}>Patrocinado</Text>
           <TouchableOpacity
             onPress={() => setDismissed(true)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            hitSlop={HIT_SLOP}
+            accessibilityRole="button"
+            accessibilityLabel="Ocultar anuncio"
           >
-            <Ionicons name="close" size={14} color="#64748B" />
+            <Ionicons name="close" size={14} color={COLORS.textMuted} />
           </TouchableOpacity>
         </View>
         <View style={styles.nativeBannerWrap}>
@@ -107,10 +110,11 @@ export const NativeAdCard: React.FC<NativeAdCardProps> = ({ placement, compact =
         <Text style={styles.sponsoredTag}>{copy.badge}</Text>
         <TouchableOpacity
           onPress={() => setDismissed(true)}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          hitSlop={HIT_SLOP}
+          accessibilityRole="button"
           accessibilityLabel="Ocultar anuncio"
         >
-          <Ionicons name="close" size={15} color="#64748B" />
+          <Ionicons name="close" size={15} color={COLORS.textMuted} />
         </TouchableOpacity>
       </View>
 
@@ -156,7 +160,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   sponsoredTag: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 9,
     fontWeight: '700',
     letterSpacing: 0.7,

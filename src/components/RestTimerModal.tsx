@@ -9,6 +9,7 @@ import {
 import Svg, { Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { NativeAdCard } from './NativeAdCard';
+import { COLORS, HIT_SLOP } from '../theme/tokens';
 
 interface RestTimerModalProps {
   visible: boolean;
@@ -71,8 +72,14 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
               </Text>
             </View>
 
-            <TouchableOpacity style={styles.minimizeBtn} onPress={onMinimize}>
-              <Ionicons name="chevron-down" size={16} color="#94A3B8" />
+            <TouchableOpacity
+              style={styles.minimizeBtn}
+              onPress={onMinimize}
+              hitSlop={HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Minimizar reloj de descanso"
+            >
+              <Ionicons name="chevron-down" size={16} color={COLORS.textSecondary} />
               <Text style={styles.minimizeText}>Minimizar</Text>
             </TouchableOpacity>
           </View>
@@ -129,9 +136,12 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
           </View>
 
           {isFinished && (
-            <Text style={styles.finishedAlert}>
-              ¡Descanso completado! A darle a la siguiente serie 💪
-            </Text>
+            <View style={styles.finishedAlertRow}>
+              <Ionicons name="fitness-outline" size={16} color="#34D399" />
+              <Text style={styles.finishedAlert}>
+                ¡Descanso completado! A darle a la siguiente serie
+              </Text>
+            </View>
           )}
 
           {/* Quick Adjustments */}
@@ -306,12 +316,18 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2,
   },
+  finishedAlertRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 10,
+  },
   finishedAlert: {
     color: '#34D399',
     fontSize: 13,
     fontWeight: '700',
     textAlign: 'center',
-    marginTop: 10,
   },
   adjustRow: {
     flexDirection: 'row',

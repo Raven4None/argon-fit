@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import {
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,12 +17,23 @@ import {
   calculateBMR,
 } from '../utils/energyCalculator';
 import { GoalType } from '../types';
+import { LegalPrivacyModal } from '../components/LegalPrivacyModal';
+import { COLORS, HIT_SLOP } from '../theme/tokens';
 
 export const AnalyticsProfileScreen: React.FC = () => {
-  const { profile, foods, workouts, dailyMetrics, updateProfile } = useFitness();
+  const {
+    profile,
+    foods,
+    workouts,
+    dailyMetrics,
+    updateProfile,
+    disconnectHealthConnect,
+    resetAllUserData,
+  } = useFitness();
 
   const [period, setPeriod] = useState<7 | 30>(7);
   const [showProfileEdit, setShowProfileEdit] = useState(false);
+  const [legalModalVisible, setLegalModalVisible] = useState(false);
 
   // Campos editables del perfil
   const [weightInput, setWeightInput] = useState(String(profile.weightKg));
@@ -56,12 +70,56 @@ export const AnalyticsProfileScreen: React.FC = () => {
     setShowProfileEdit(false);
   };
 
+  const handleDisconnectHealth = () => {
+    Alert.alert(
+      'Desconectar Health Connect',
+      '¿Deseas conservar los entrenamientos ya sincronizados en tu historial o eliminarlos de la app?',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Conservar historial',
+          onPress: () => disconnectHealthConnect(false),
+        },
+        {
+          text: 'Eliminar sincronizados',
+          style: 'destructive',
+          onPress: () => disconnectHealthConnect(true),
+        },
+      ]
+    );
+  };
+
+  const handleDeleteAllData = () => {
+    Alert.alert(
+      'Eliminar todos los datos locales',
+      'Esta acción borrará permanentemente tus comidas, entrenamientos, sesiones de ayuno, métricas y clave de API guardada en este dispositivo. No se puede deshacer.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Eliminar todo',
+          style: 'destructive',
+          onPress: () => {
+            void resetAllUserData();
+          },
+        },
+      ]
+    );
+  };
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.pageTitle}>Recuento Semanal y Mensual</Text>
-      <Text style={styles.pageSubtitle}>
-        Balance energético acumulado, proyección corporal y configuración de tu Pixel 9 Pro
-      </Text>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={styles.pageTitle}>Recuento Semanal y Mensual</Text>
+        <Text style={styles.pageSubtitle}>
+          Balance energético acumulado, proyección corporal y configuración de tu dispositivo
+        </Text>
 
       {/* Selector 7 Días (Semanal) vs 30 Días (Mensual) */}
       <View style={styles.periodToggle}>
@@ -198,16 +256,44 @@ export const AnalyticsProfileScreen: React.FC = () => {
 
         <View style={styles.sportStatsList}>
           {[
-            { key: 'soccer', label: '⚽ Fútbol', color: '#10B981' },
-            { key: 'weights', label: '🏋️ Fuerza / Calistenia', color: '#38BDF8' },
-            { key: 'running', label: '🏃 Running', color: '#F59E0B' },
-            { key: 'swimming', label: '🏊 Natación', color: '#818CF8' },
-            { key: 'walking', label: '🚶 Caminata Activa', color: '#A855F7' },
+            {
+              key: 'soccer',
+              label: 'Fútbol',
+              icon: 'football-outline' as const,
+              color: '#10B981',
+            },
+            {
+              key: 'weights',
+              label: 'Fuerza / Calistenia',
+              icon: 'barbell-outline' as const,
+              color: '#38BDF8',
+            },
+            {
+              key: 'running',
+              label: 'Running',
+              icon: 'walk-outline' as const,
+              color: '#F59E0B',
+            },
+            {
+              key: 'swimming',
+              label: 'Natación',
+              icon: 'water-outline' as const,
+              color: '#818CF8',
+            },
+            {
+              key: 'walking',
+              label: 'Caminata Activa',
+              icon: 'footsteps-outline' as const,
+              color: '#A855F7',
+            },
           ].map((item) => {
             const mins = sportBreakdown[item.key] || 0;
             return (
               <View key={item.key} style={styles.sportStatRow}>
-                <Text style={styles.sportStatName}>{item.label}</Text>
+                <View style={styles.sportStatLeft}>
+                  <Ionicons name={item.icon} size={17} color={item.color} />
+                  <Text style={styles.sportStatName}>{item.label}</Text>
+                </View>
                 <Text style={[styles.sportStatVal, { color: item.color }]}>
                   {mins} min
                 </Text>
@@ -327,23 +413,117 @@ export const AnalyticsProfileScreen: React.FC = () => {
           </View>
         )}
 
-        {/* Guía rápida de vinculación con Amazfit Active 2 en Pixel 9 Pro */}
+        {/* Guía rápida de vinculación con Health Connect */}
         <View style={styles.amazfitGuideBox}>
           <View style={styles.amazfitGuideHeader}>
             <Ionicons name="watch" size={18} color="#10B981" />
             <Text style={styles.amazfitGuideTitle}>
-              Conexión Amazfit Active 2 en tu Pixel 9 Pro
+              Conexión Smartwatch / Health Connect
             </Text>
           </View>
           <Text style={styles.amazfitGuideStep}>
-            1. En la app **Zepp**, ve a *Perfil → Configuración de terceros → Health Connect* y actívalo.
+            1. En la app <Text style={styles.boldText}>Zepp</Text>, ve a{' '}
+            <Text style={styles.boldText}>
+              Perfil → Configuración de terceros → Health Connect
+            </Text>{' '}
+            y actívalo.
           </Text>
           <Text style={styles.amazfitGuideStep}>
-            2. En tu **Pixel 9 Pro**, Android Health Connect unifica automáticamente tus pasos, frecuencia cardíaca y partidos de fútbol/running/natación con ArgonFit.
+            2. En <Text style={styles.boldText}>tu dispositivo Android</Text>, Health Connect
+            unifica automáticamente pasos, frecuencia cardíaca y sesiones deportivas con ArgonFit.
           </Text>
         </View>
       </View>
-    </ScrollView>
+
+      {/* Privacidad, Salud y Control de Datos (App Store & Google Play Compliance) */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Privacidad, Salud y Control de Datos</Text>
+        <Text style={styles.cardSub}>
+          Cumplimiento de políticas de datos de salud, IA y gestión de tu información local
+        </Text>
+
+        <TouchableOpacity
+          style={styles.privacyActionRow}
+          onPress={() => setLegalModalVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Abrir Política de Privacidad, Uso Limitado y Aviso Médico"
+        >
+          <View style={styles.privacyIconBox}>
+            <Ionicons name="shield-checkmark-outline" size={18} color={COLORS.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.privacyActionTitle}>
+              Política de Privacidad, Uso Limitado y Aviso Médico
+            </Text>
+            <Text style={styles.privacyActionSub}>
+              Consulta cómo protegemos tus datos y el descargo de salud
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+        </TouchableOpacity>
+
+        {profile.aiConsentGranted && (
+          <TouchableOpacity
+            style={styles.privacyActionRow}
+            onPress={() => updateProfile({ aiConsentGranted: false })}
+            accessibilityRole="button"
+            accessibilityLabel="Revocar consentimiento de Google Gemini IA"
+          >
+            <View style={[styles.privacyIconBox, { backgroundColor: COLORS.infoSoft }]}>
+              <Ionicons name="sparkles-outline" size={18} color={COLORS.info} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.privacyActionTitle}>
+                Consentimiento de IA (Google Gemini) Activo
+              </Text>
+              <Text style={styles.privacyActionSub}>
+                Toca para revocar y volver a pedir confirmación antes de enviar comidas
+              </Text>
+            </View>
+            <Text style={styles.revokeTag}>Revocar</Text>
+          </TouchableOpacity>
+        )}
+
+        {profile.amazfitConnected && (
+          <TouchableOpacity
+            style={styles.privacyActionRow}
+            onPress={handleDisconnectHealth}
+            accessibilityRole="button"
+            accessibilityLabel="Desconectar Health Connect y Smartwatch"
+          >
+            <View style={[styles.privacyIconBox, { backgroundColor: COLORS.warningSoft }]}>
+              <Ionicons name="unlink-outline" size={18} color={COLORS.warning} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.privacyActionTitle}>
+                Desconectar Health Connect / Smartwatch
+              </Text>
+              <Text style={styles.privacyActionSub}>
+                Detiene la sincronización de pasos, FC y deportes en 1 toque
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+          </TouchableOpacity>
+        )}
+
+        <TouchableOpacity
+          style={styles.deleteDataBtn}
+          onPress={handleDeleteAllData}
+          hitSlop={HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel="Eliminar todos mis datos locales"
+        >
+          <Ionicons name="trash-outline" size={17} color="#FCA5A5" />
+          <Text style={styles.deleteDataText}>Eliminar Todos Mis Datos Locales</Text>
+        </TouchableOpacity>
+      </View>
+      </ScrollView>
+
+      <LegalPrivacyModal
+        visible={legalModalVisible}
+        onClose={() => setLegalModalVisible(false)}
+      />
+    </KeyboardAvoidingView>
   );
 };
 
@@ -409,7 +589,7 @@ const styles = StyleSheet.create({
     borderColor: '#1E293B',
   },
   kpiLabel: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 0.5,
@@ -444,7 +624,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   cardSub: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 12,
     marginTop: 2,
   },
@@ -505,9 +685,15 @@ const styles = StyleSheet.create({
   sportStatRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#1E293B',
+  },
+  sportStatLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   sportStatName: {
     color: '#E2E8F0',
@@ -569,7 +755,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   goalChipSub: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 10,
     marginTop: 2,
   },
@@ -625,9 +811,66 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   amazfitGuideStep: {
-    color: '#94A3B8',
+    color: '#CBD5E1',
+    fontSize: 11.5,
+    lineHeight: 17,
+    marginTop: 4,
+  },
+  boldText: {
+    color: '#F8FAFC',
+    fontWeight: '700',
+  },
+  privacyActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#020617',
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    marginTop: 10,
+    gap: 10,
+    minHeight: 54,
+  },
+  privacyIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: COLORS.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  privacyActionTitle: {
+    color: '#F8FAFC',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  privacyActionSub: {
+    color: COLORS.textMuted,
     fontSize: 11,
-    lineHeight: 16,
-    marginTop: 3,
+    marginTop: 2,
+    lineHeight: 15,
+  },
+  revokeTag: {
+    color: COLORS.info,
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  deleteDataBtn: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+    borderWidth: 1,
+    borderColor: '#EF4444',
+    minHeight: 46,
+    borderRadius: 12,
+    gap: 8,
+  },
+  deleteDataText: {
+    color: '#FCA5A5',
+    fontSize: 13,
+    fontWeight: '800',
   },
 });

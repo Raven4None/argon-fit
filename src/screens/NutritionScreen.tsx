@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -21,14 +23,23 @@ import {
   ParsedFoodItem,
   searchOpenFoodFacts,
 } from '../services/nutritionService';
+import { AIConsentModal } from '../components/AIConsentModal';
+import { COLORS, HIT_SLOP } from '../theme/tokens';
 
 interface NutritionScreenProps {
   onNavigate?: (tab: AppTabKey) => void;
 }
 
 export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) => {
-  const { profile, todayFoods, fasting, endFasting, addFoodEntries, removeFoodEntry } =
-    useFitness();
+  const {
+    profile,
+    todayFoods,
+    fasting,
+    endFasting,
+    addFoodEntries,
+    removeFoodEntry,
+    updateProfile,
+  } = useFitness();
 
   const activeFastHours = fasting.activeSession
     ? (Date.now() - new Date(fasting.activeSession.startedAt).getTime()) / (3600 * 1000)
@@ -37,10 +48,13 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
   const [mode, setMode] = useState<'ai' | 'scanner' | 'search'>('ai');
   const [mealCategory, setMealCategory] = useState<MealCategory>('lunch');
 
-  // Estado para modo IA (Texto libre o Foto)
+  // Estado para modo IA (Texto libre o Foto) + Consentimiento IA (Apple 5.1.2)
   const [aiInput, setAiInput] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [previewItems, setPreviewItems] = useState<ParsedFoodItem[]>([]);
+  const [pendingAiAction, setPendingAiAction] = useState<
+    { type: 'text' } | { type: 'photo'; base64?: string } | null
+  >(null);
 
   // Estado para Escáner OpenFoodFacts
   const [permission, requestPermission] = useCameraPermissions();
@@ -53,19 +67,38 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
   const [searchResults, setSearchResults] = useState<ParsedFoodItem[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
 
-  const handleAnalyzeText = async () => {
+  const runTextAnalysis = async (apiKeyToUse?: string) => {
     if (!aiInput.trim()) return;
     setAiLoading(true);
     try {
-      const items = await analyzeFoodByText(aiInput, profile.geminiApiKey);
+      const items = await analyzeFoodByText(aiInput, apiKeyToUse);
       setPreviewItems(items);
     } finally {
       setAiLoading(false);
     }
   };
 
-  const handlePickPhoto = async () => {
+  const runPhotoAnalysis = async (base64?: string, apiKeyToUse?: string) => {
     setAiLoading(true);
+    try {
+      const items = await analyzeFoodByPhoto(base64, aiInput, apiKeyToUse);
+      setPreviewItems(items);
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleAnalyzeText = async () => {
+    if (!aiInput.trim()) return;
+    const hasGeminiKey = Boolean(profile.geminiApiKey && profile.geminiApiKey.trim().length > 10);
+    if (hasGeminiKey && !profile.aiConsentGranted) {
+      setPendingAiAction({ type: 'text' });
+      return;
+    }
+    await runTextAnalysis(profile.aiConsentGranted ? profile.geminiApiKey : undefined);
+  };
+
+  const handlePickPhoto = async () => {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
@@ -74,18 +107,43 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
       });
       if (!result.canceled && result.assets?.[0]) {
         const asset = result.assets[0];
-        const items = await analyzeFoodByPhoto(
-          asset.base64 || undefined,
-          aiInput,
-          profile.geminiApiKey
+        const hasGeminiKey = Boolean(
+          profile.geminiApiKey && profile.geminiApiKey.trim().length > 10
         );
-        setPreviewItems(items);
+        if (hasGeminiKey && !profile.aiConsentGranted) {
+          setPendingAiAction({ type: 'photo', base64: asset.base64 || undefined });
+          return;
+        }
+        await runPhotoAnalysis(
+          asset.base64 || undefined,
+          profile.aiConsentGranted ? profile.geminiApiKey : undefined
+        );
       }
     } catch {
-      const fallback = await analyzeFoodByPhoto(undefined, aiInput, profile.geminiApiKey);
-      setPreviewItems(fallback);
-    } finally {
-      setAiLoading(false);
+      await runPhotoAnalysis(undefined, undefined);
+    }
+  };
+
+  const handleAcceptGeminiConsent = async () => {
+    const action = pendingAiAction;
+    setPendingAiAction(null);
+    updateProfile({ aiConsentGranted: true });
+    if (!action) return;
+    if (action.type === 'text') {
+      await runTextAnalysis(profile.geminiApiKey);
+    } else {
+      await runPhotoAnalysis(action.base64, profile.geminiApiKey);
+    }
+  };
+
+  const handleUseLocalOfflineOnly = async () => {
+    const action = pendingAiAction;
+    setPendingAiAction(null);
+    if (!action) return;
+    if (action.type === 'text') {
+      await runTextAnalysis(undefined);
+    } else {
+      await runPhotoAnalysis(undefined, undefined);
     }
   };
 
@@ -134,8 +192,16 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
   ];
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.pageTitle}>Nutrición e IA</Text>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <Text style={styles.pageTitle}>Nutrición e IA</Text>
       <Text style={styles.pageSubtitle}>
         Registra por texto libre/foto con IA o escanea códigos de barras con OpenFoodFacts
       </Text>
@@ -288,7 +354,7 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Escáner de Código de Barras (OpenFoodFacts)</Text>
           <Text style={styles.cardHint}>
-            Apunta la cámara de tu Pixel 9 Pro al código EAN/UPC del envase o ingrésalo abajo.
+            Apunta tu cámara al código EAN/UPC del envase o ingrésalo abajo.
           </Text>
 
           {cameraActive ? (
@@ -464,13 +530,27 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
               </Text>
             </View>
             <Text style={[styles.previewKcal, { marginRight: 10 }]}>{f.calories} kcal</Text>
-            <TouchableOpacity onPress={() => removeFoodEntry(f.id)}>
+            <TouchableOpacity
+              onPress={() => removeFoodEntry(f.id)}
+              hitSlop={HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel={`Eliminar ${f.name}`}
+            >
               <Ionicons name="trash-outline" size={18} color="#EF4444" />
             </TouchableOpacity>
           </View>
         ))}
       </View>
-    </ScrollView>
+      </ScrollView>
+
+      <AIConsentModal
+        visible={pendingAiAction !== null}
+        hasPhoto={pendingAiAction?.type === 'photo'}
+        onAcceptGemini={handleAcceptGeminiConsent}
+        onUseLocalOffline={handleUseLocalOfflineOnly}
+        onCancel={() => setPendingAiAction(null)}
+      />
+    </KeyboardAvoidingView>
   );
 };
 
@@ -568,7 +648,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   cardHint: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 12,
     marginBottom: 12,
   },
@@ -738,7 +818,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   resultSub: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 11,
     marginTop: 2,
   },

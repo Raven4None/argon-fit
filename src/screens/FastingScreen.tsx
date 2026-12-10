@@ -18,6 +18,7 @@ import {
   METABOLIC_STAGES,
 } from '../utils/fastingCalculator';
 import { NativeAdCard } from '../components/NativeAdCard';
+import { COLORS, HIT_SLOP } from '../theme/tokens';
 
 const START_OFFSETS = [
   { label: 'Ahora', minutesAgo: 0 },
@@ -132,7 +133,7 @@ export const FastingScreen: React.FC = () => {
             <View style={{ flex: 1 }}>
               <Text style={styles.achievementTitle}>
                 {justFinishedSession.completedGoal
-                  ? '¡Ayuno Completado con Éxito! 🎉'
+                  ? '¡Ayuno Completado con Éxito!'
                   : 'Ayuno Finalizado'}
               </Text>
               <Text style={styles.achievementSub}>
@@ -191,6 +192,9 @@ export const FastingScreen: React.FC = () => {
                 onPress={() =>
                   setFastingProtocol('custom', fasting.customFastingHours - 1)
                 }
+                hitSlop={HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Restar una hora al objetivo de ayuno"
               >
                 <Text style={styles.stepCircleText}>-1h</Text>
               </TouchableOpacity>
@@ -200,6 +204,9 @@ export const FastingScreen: React.FC = () => {
                 onPress={() =>
                   setFastingProtocol('custom', fasting.customFastingHours + 1)
                 }
+                hitSlop={HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Sumar una hora al objetivo de ayuno"
               >
                 <Text style={styles.stepCircleText}>+1h</Text>
               </TouchableOpacity>
@@ -375,6 +382,9 @@ export const FastingScreen: React.FC = () => {
         <TouchableOpacity
           style={styles.addWaterBtn}
           onPress={() => addWater(250)}
+          hitSlop={HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel="Sumar 250 mililitros de agua"
         >
           <Text style={styles.addWaterBtnText}>+250 ml</Text>
         </TouchableOpacity>
@@ -454,19 +464,32 @@ export const FastingScreen: React.FC = () => {
                     },
                   ]}
                 >
+                  <Ionicons
+                    name={item.completedGoal ? 'checkmark-circle' : 'time-outline'}
+                    size={13}
+                    color={item.completedGoal ? '#34D399' : '#FBBF24'}
+                  />
                   <Text
                     style={[
                       styles.historyBadgeText,
                       { color: item.completedGoal ? '#34D399' : '#FBBF24' },
                     ]}
                   >
-                    {item.completedGoal ? '✓ Meta' : 'Parcial'}
+                    {item.completedGoal ? 'Meta' : 'Parcial'}
                   </Text>
                 </View>
               </View>
             );
           })
         )}
+      </View>
+
+      <View style={styles.safetyNoticeCard}>
+        <Ionicons name="information-circle-outline" size={16} color={COLORS.textMuted} />
+        <Text style={styles.safetyNoticeText}>
+          El ayuno intermitente es opcional y está pensado para adultos sanos. Prioriza tu
+          hidratación y consulta a un profesional de la salud ante cualquier duda.
+        </Text>
       </View>
     </ScrollView>
   );
@@ -565,7 +588,7 @@ const styles = StyleSheet.create({
     color: '#020617',
   },
   protocolBadge: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 10,
     fontWeight: '700',
     marginTop: 2,
@@ -667,7 +690,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   ringCaption: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 0.7,
@@ -705,7 +728,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#1E293B',
   },
   timeMarkLabel: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 10,
     fontWeight: '600',
   },
@@ -819,7 +842,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   hydrationSub: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 11,
     marginTop: 2,
     lineHeight: 15,
@@ -827,7 +850,8 @@ const styles = StyleSheet.create({
   addWaterBtn: {
     backgroundColor: '#0284C7',
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: 10,
   },
   addWaterBtnText: {
@@ -885,7 +909,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   emptyHistory: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 12,
   },
   historyRow: {
@@ -905,11 +929,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   historySub: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 11,
     marginTop: 2,
   },
   historyBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 10,
@@ -917,5 +944,18 @@ const styles = StyleSheet.create({
   historyBadgeText: {
     fontSize: 11,
     fontWeight: '800',
+  },
+  safetyNoticeCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    paddingHorizontal: 4,
+    marginBottom: 8,
+  },
+  safetyNoticeText: {
+    flex: 1,
+    color: COLORS.textMuted,
+    fontSize: 11,
+    lineHeight: 16,
   },
 });

@@ -20,6 +20,7 @@ import {
   formatDurationHMS,
   getMetabolicStage,
 } from '../utils/fastingCalculator';
+import { COLORS, HIT_SLOP } from '../theme/tokens';
 
 interface Props {
   onNavigate: (tab: AppTabKey) => void;
@@ -97,12 +98,17 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Top Header + Amazfit Active 2 Status */}
+      {/* Top Header + Smartwatch Status */}
       <View style={styles.headerRow}>
-        <View>
-          <Text style={styles.greeting}>Hola, {profile.name} 👋</Text>
+        <View style={{ flex: 1, paddingRight: 8 }}>
+          <Text style={styles.greeting}>Hola, {profile.name}</Text>
           <Text style={styles.subtitle}>
-            Pixel 9 Pro • Meta: {profile.goal === 'deficit' ? 'Déficit Calórico' : profile.goal === 'surplus' ? 'Volumen Muscular' : 'Mantenimiento'}
+            Resumen Diario • Meta:{' '}
+            {profile.goal === 'deficit'
+              ? 'Déficit Calórico'
+              : profile.goal === 'surplus'
+              ? 'Volumen Muscular'
+              : 'Mantenimiento'}
           </Text>
         </View>
 
@@ -110,31 +116,46 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
           style={styles.watchBadge}
           onPress={() => setShowWatchMenu((v) => !v)}
           activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Configurar sincronización con reloj y Health Connect"
+          accessibilityState={{ expanded: showWatchMenu }}
         >
-          <View style={styles.watchDot} />
-          <Ionicons name="watch-outline" size={16} color="#10B981" />
-          <Text style={styles.watchBadgeText}>Amazfit Active 2</Text>
+          <View
+            style={[
+              styles.watchDot,
+              !profile.amazfitConnected && { backgroundColor: COLORS.textMuted },
+            ]}
+          />
+          <Ionicons
+            name="watch-outline"
+            size={16}
+            color={profile.amazfitConnected ? COLORS.primary : COLORS.textMuted}
+          />
+          <Text style={styles.watchBadgeText}>
+            {profile.amazfitConnected ? 'Health Sync' : 'Desconectado'}
+          </Text>
           <Ionicons
             name={showWatchMenu ? 'chevron-up' : 'chevron-down'}
             size={14}
-            color="#94A3B8"
+            color={COLORS.textMuted}
           />
         </TouchableOpacity>
       </View>
 
-      {/* Panel Desplegable de Sincronización con Amazfit Active 2 / Health Connect */}
+      {/* Panel Desplegable de Sincronización con Smartwatch / Health Connect */}
       {showWatchMenu && (
         <View style={styles.watchPanel}>
           <View style={styles.watchPanelHeader}>
             <View style={{ flex: 1 }}>
               <Text style={styles.watchPanelTitle}>
-                Sincronización Zepp ↔ Android Health Connect
+                Sincronización Health Connect / Smartwatch
               </Text>
               <Text style={styles.watchPanelSub}>
-                Último sync: {profile.lastHealthConnectSync || 'Hoy'} • FC Reposo: {todayMetrics.restingHeartRate || 56} bpm
+                Último sync: {profile.lastHealthConnectSync || 'Sin sincronizar'} • FC Reposo:{' '}
+                {todayMetrics.restingHeartRate || '--'} bpm
               </Text>
             </View>
-            {syncing && <ActivityIndicator color="#10B981" size="small" />}
+            {syncing && <ActivityIndicator color={COLORS.primary} size="small" />}
           </View>
 
           <View style={styles.syncButtonsGrid}>
@@ -142,8 +163,9 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
               style={styles.syncActionBtn}
               onPress={() => handleAmazfitSync('daily_steps')}
               disabled={syncing}
+              accessibilityRole="button"
             >
-              <Ionicons name="footsteps-outline" size={16} color="#38BDF8" />
+              <Ionicons name="footsteps-outline" size={16} color={COLORS.info} />
               <Text style={styles.syncActionText}>Sync Pasos y FC</Text>
             </TouchableOpacity>
 
@@ -151,29 +173,35 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
               style={styles.syncActionBtn}
               onPress={() => handleAmazfitSync('soccer_match')}
               disabled={syncing}
+              accessibilityRole="button"
             >
-              <Ionicons name="football-outline" size={16} color="#10B981" />
-              <Text style={styles.syncActionText}>Importar Fútbol</Text>
+              <Ionicons name="football-outline" size={16} color={COLORS.primary} />
+              <Text style={styles.syncActionText}>Simulador: Fútbol</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.syncActionBtn}
               onPress={() => handleAmazfitSync('morning_run')}
               disabled={syncing}
+              accessibilityRole="button"
             >
-              <Ionicons name="walk-outline" size={16} color="#F59E0B" />
-              <Text style={styles.syncActionText}>Importar Running</Text>
+              <Ionicons name="walk-outline" size={16} color={COLORS.warning} />
+              <Text style={styles.syncActionText}>Simulador: Running</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.syncActionBtn}
               onPress={() => handleAmazfitSync('swim_session')}
               disabled={syncing}
+              accessibilityRole="button"
             >
-              <Ionicons name="water-outline" size={16} color="#818CF8" />
-              <Text style={styles.syncActionText}>Importar Natación</Text>
+              <Ionicons name="water-outline" size={16} color={COLORS.indigo} />
+              <Text style={styles.syncActionText}>Simulador: Natación</Text>
             </TouchableOpacity>
           </View>
+          <Text style={styles.watchDemoNote}>
+            En compilación nativa Android lee datos reales de Health Connect; en Expo Go usa presets de demostración.
+          </Text>
         </View>
       )}
 
@@ -394,12 +422,18 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
             <TouchableOpacity
               style={styles.waterBtnSecondary}
               onPress={() => addWater(-250)}
+              hitSlop={HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Restar 250 mililitros de agua"
             >
               <Text style={styles.waterBtnText}>-250</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.waterBtnPrimary}
               onPress={() => addWater(250)}
+              hitSlop={HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Sumar 250 mililitros de agua"
             >
               <Text style={styles.waterBtnPrimaryText}>+250 ml</Text>
             </TouchableOpacity>
@@ -500,10 +534,23 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.logItemTitle}>{w.title}</Text>
-                <Text style={styles.logItemSub}>
-                  {w.durationMinutes} min • {w.avgHeartRate ? `${w.avgHeartRate} bpm prom • ` : ''}
-                  {w.source === 'amazfit_health_connect' ? '⌚ Amazfit Active 2' : '📱 App'}
-                </Text>
+                <View style={styles.logSubRow}>
+                  <Text style={styles.logItemSub}>
+                    {w.durationMinutes} min • {w.avgHeartRate ? `${w.avgHeartRate} bpm prom • ` : ''}
+                  </Text>
+                  <Ionicons
+                    name={
+                      w.source === 'amazfit_health_connect'
+                        ? 'watch-outline'
+                        : 'phone-portrait-outline'
+                    }
+                    size={12}
+                    color={COLORS.textMuted}
+                  />
+                  <Text style={styles.logItemSub}>
+                    {w.source === 'amazfit_health_connect' ? 'Health Sync' : 'App'}
+                  </Text>
+                </View>
               </View>
               <Text style={styles.logItemKcal}>-{w.caloriesBurned} kcal</Text>
             </View>
@@ -536,6 +583,10 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
           </View>
         ))}
       </View>
+
+      <Text style={styles.wellnessFooter}>
+        Estimaciones de bienestar general • No constituye consejo médico
+      </Text>
     </ScrollView>
   );
 };
@@ -686,7 +737,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   metricUnit: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 11,
   },
   ringContainer: {
@@ -735,7 +786,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   expTitle: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 10,
     fontWeight: '600',
   },
@@ -813,7 +864,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   statSubtext: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 11,
     marginTop: 2,
   },
@@ -823,22 +874,27 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   waterBtnSecondary: {
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 8,
+    minHeight: 40,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
     backgroundColor: '#1E293B',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   waterBtnText: {
-    color: '#94A3B8',
-    fontSize: 11,
+    color: COLORS.textSecondary,
+    fontSize: 12,
     fontWeight: '700',
   },
   waterBtnPrimary: {
     flex: 1,
-    paddingVertical: 6,
-    borderRadius: 8,
+    minHeight: 40,
+    paddingVertical: 8,
+    borderRadius: 10,
     backgroundColor: '#0284C7',
     alignItems: 'center',
+    justifyContent: 'center',
   },
   waterBtnPrimaryText: {
     color: '#F8FAFC',
@@ -895,7 +951,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   emptyText: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -920,10 +976,29 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
   },
-  logItemSub: {
-    color: '#64748B',
-    fontSize: 11,
+  logSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     marginTop: 2,
+    flexWrap: 'wrap',
+  },
+  logItemSub: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+  },
+  watchDemoNote: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    marginTop: 10,
+    lineHeight: 15,
+  },
+  wellnessFooter: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    textAlign: 'center',
+    marginTop: 4,
+    marginBottom: 8,
   },
   logItemKcal: {
     color: '#10B981',

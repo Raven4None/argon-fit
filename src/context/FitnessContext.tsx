@@ -221,6 +221,8 @@ interface FitnessContextValue {
   setFastingProtocol: (protocol: FastingProtocolId, customHours?: number) => void;
   startFasting: (offsetMinutesAgo?: number) => void;
   endFasting: () => FastingSession | null;
+  disconnectHealthConnect: (deleteSyncedWorkouts: boolean) => void;
+  resetAllUserData: () => Promise<void>;
 }
 
 const FitnessContext = createContext<FitnessContextValue | undefined>(undefined);
@@ -518,6 +520,63 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return closedSession;
   };
 
+  const disconnectHealthConnect = (deleteSyncedWorkouts: boolean) => {
+    setProfile((prev) => ({
+      ...prev,
+      amazfitConnected: false,
+      lastHealthConnectSync: undefined,
+    }));
+
+    if (deleteSyncedWorkouts) {
+      setWorkouts((prev) =>
+        prev.filter((w) => w.source !== 'amazfit_health_connect')
+      );
+      setDailyMetrics((prev) => {
+        const current = prev[todayDate];
+        if (!current) return prev;
+        return {
+          ...prev,
+          [todayDate]: {
+            ...current,
+            steps: 0,
+            stepCalories: 0,
+            restingHeartRate: undefined,
+            avgHeartRate: undefined,
+            sleepHours: undefined,
+          },
+        };
+      });
+    }
+  };
+
+  const resetAllUserData = async () => {
+    try {
+      await AsyncStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignorar si falla la limpieza de AsyncStorage
+    }
+    if (Platform.OS !== 'web') {
+      await writeSecureApiKey('');
+    }
+    setProfile({
+      ...DEFAULT_PROFILE,
+      geminiApiKey: '',
+      aiConsentGranted: false,
+      medicalDisclaimerAccepted: false,
+      amazfitConnected: false,
+      lastHealthConnectSync: undefined,
+    });
+    setFoods([]);
+    setWorkouts([]);
+    setDailyMetrics({});
+    setFasting({
+      selectedProtocol: '16:8',
+      customFastingHours: 16,
+      activeSession: null,
+      history: [],
+    });
+  };
+
   return (
     <FitnessContext.Provider
       value={{
@@ -541,6 +600,8 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setFastingProtocol,
         startFasting,
         endFasting,
+        disconnectHealthConnect,
+        resetAllUserData,
       }}
     >
       {children}

@@ -13,10 +13,33 @@
       "backgroundColor": "#020617"
     },
     "ios": {
-      "supportsTablet": true
+      "bundleIdentifier": "com.raven.argonfit",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "ArgonFit utiliza la cámara para escanear códigos de barras nutricionales de alimentos y tomar fotos opcionales de tus comidas para estimar calorías y macronutrientes.",
+        "NSPhotoLibraryUsageDescription": "ArgonFit accede a las fotos que selecciones para analizar tus platos y estimar su valor nutricional."
+      },
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyTrackingDomains": [],
+        "NSPrivacyCollectedDataTypes": [],
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPICategory": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+          },
+          {
+            "NSPrivacyAccessedAPICategory": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": ["C617.1"]
+          }
+        ]
+      }
     },
     "android": {
       "package": "com.raven.argonfit",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#020617"
@@ -34,7 +57,20 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "ArgonFit utiliza la cámara para escanear códigos de barras nutricionales de alimentos y tomar fotos opcionales de tus comidas para estimar calorías y macronutrientes."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "ArgonFit accede a las fotos que selecciones para analizar tus platos y estimar su valor nutricional.",
+          "cameraPermission": "ArgonFit utiliza la cámara para tomar fotos opcionales de tus comidas para estimar calorías y macronutrientes."
+        }
+      ]
     ]
   }
 }

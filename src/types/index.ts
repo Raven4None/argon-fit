@@ -33,6 +33,8 @@ export interface UserProfile {
   stepGoal: number;
   waterGoalMl: number;
   geminiApiKey?: string;
+  aiConsentGranted?: boolean;
+  medicalDisclaimerAccepted?: boolean;
   amazfitConnected: boolean;
   lastHealthConnectSync?: string;
 }

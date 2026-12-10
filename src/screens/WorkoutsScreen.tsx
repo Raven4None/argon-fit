@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   Image,
+  KeyboardAvoidingView,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -31,6 +33,7 @@ import {
 import { estimateSportCalories } from '../utils/energyCalculator';
 import { RestTimerModal } from '../components/RestTimerModal';
 import { NativeAdCard } from '../components/NativeAdCard';
+import { COLORS, HIT_SLOP } from '../theme/tokens';
 
 interface SetDraft {
   reps: number;
@@ -243,7 +246,7 @@ export const WorkoutsScreen: React.FC = () => {
 
   const handleLogVideoRoutine = (vidRoutine: FeaturedVideoRoutine) => {
     addWorkoutEntry({
-      title: `🎬 ${vidRoutine.title} (${vidRoutine.channelName})`,
+      title: `${vidRoutine.title} (${vidRoutine.channelName})`,
       sportType: 'weights',
       durationMinutes: vidRoutine.durationMinutes,
       caloriesBurned: vidRoutine.estimatedCalories,
@@ -294,8 +297,15 @@ export const WorkoutsScreen: React.FC = () => {
   };
 
   return (
-    <View style={styles.container}>
-      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         <Text style={styles.pageTitle}>Entrenamientos, Videos y Deportes</Text>
       <Text style={styles.pageSubtitle}>
         Fotos reales (sin IA), videos demostrativos de YouTube, canales top y deportes clásicos
@@ -395,12 +405,23 @@ export const WorkoutsScreen: React.FC = () => {
             </Text>
             <View style={styles.rowChips}>
               {[
-                { key: 'gym' as EquipmentMode, label: '🏋️ Gimnasio', sub: 'Máquinas/Barras' },
-                { key: 'home' as EquipmentMode, label: '🏠 En Casa', sub: 'Mancuernas/Bandas' },
+                {
+                  key: 'gym' as EquipmentMode,
+                  label: 'Gimnasio',
+                  sub: 'Máquinas/Barras',
+                  icon: 'barbell-outline' as const,
+                },
+                {
+                  key: 'home' as EquipmentMode,
+                  label: 'En Casa',
+                  sub: 'Mancuernas/Bandas',
+                  icon: 'home-outline' as const,
+                },
                 {
                   key: 'calisthenics' as EquipmentMode,
-                  label: '🤸 Calistenia',
+                  label: 'Calistenia',
                   sub: 'Peso Corporal',
+                  icon: 'body-outline' as const,
                 },
               ].map((eq) => {
                 const active = equipment === eq.key;
@@ -409,7 +430,13 @@ export const WorkoutsScreen: React.FC = () => {
                     key={eq.key}
                     style={[styles.eqCard, active && styles.eqCardActive]}
                     onPress={() => setEquipment(eq.key)}
+                    accessibilityRole="button"
                   >
+                    <Ionicons
+                      name={eq.icon}
+                      size={18}
+                      color={active ? COLORS.info : COLORS.textSecondary}
+                    />
                     <Text style={[styles.eqTitle, active && styles.eqTitleActive]}>
                       {eq.label}
                     </Text>
@@ -494,15 +521,20 @@ export const WorkoutsScreen: React.FC = () => {
             </View>
 
             <View style={styles.demoToolbar}>
-              <Text style={styles.demoToolbarLabel}>
-                📸 Fotos reales + 🎬 Video YouTube
-              </Text>
+              <View style={styles.demoToolbarLabelRow}>
+                <Ionicons name="images-outline" size={14} color={COLORS.textMuted} />
+                <Text style={styles.demoToolbarLabel}>
+                  Fotos reales + Video YouTube
+                </Text>
+              </View>
               <TouchableOpacity
                 style={[
                   styles.animToggleBtn,
                   animateFrames && styles.animToggleBtnActive,
                 ]}
                 onPress={() => setAnimateFrames((v) => !v)}
+                hitSlop={HIT_SLOP}
+                accessibilityRole="button"
               >
                 <Ionicons
                   name={animateFrames ? 'pause-circle' : 'play-circle'}
@@ -634,7 +666,10 @@ export const WorkoutsScreen: React.FC = () => {
                   )}
 
                   <Text style={styles.exInstructions}>{ex.instructions}</Text>
-                  <Text style={styles.exTip}>💡 Clave postural: {ex.proTip}</Text>
+                  <View style={styles.exTipRow}>
+                    <Ionicons name="bulb-outline" size={14} color={COLORS.info} />
+                    <Text style={styles.exTip}>Clave postural: {ex.proTip}</Text>
+                  </View>
 
                   {/* Registro Interactivo de Series, Peso y Repeticiones */}
                   <View style={styles.setLoggerBox}>
@@ -650,12 +685,14 @@ export const WorkoutsScreen: React.FC = () => {
                                   {st.weightKg > 0 ? `${st.weightKg} kg × ` : ''}
                                   {st.reps} reps
                                 </Text>
-                                {st.isFailure ? ' 🔥 Fallo' : ''}
+                                {st.isFailure ? ' • Fallo' : ''}
                               </Text>
                               {isLast && (
                                 <TouchableOpacity
                                   onPress={() => handleRemoveLastSet(ex.id)}
-                                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                                  hitSlop={HIT_SLOP}
+                                  accessibilityRole="button"
+                                  accessibilityLabel="Deshacer última serie"
                                 >
                                   <Ionicons name="backspace-outline" size={16} color="#F87171" />
                                 </TouchableOpacity>
@@ -678,14 +715,21 @@ export const WorkoutsScreen: React.FC = () => {
                         onPress={() =>
                           updateDraftForExercise(ex, { isFailure: !draft.isFailure })
                         }
+                        hitSlop={HIT_SLOP}
+                        accessibilityRole="button"
                       >
+                        <Ionicons
+                          name="flame-outline"
+                          size={13}
+                          color={draft.isFailure ? COLORS.energy : COLORS.textMuted}
+                        />
                         <Text
                           style={[
                             styles.failureChipText,
                             draft.isFailure && styles.failureChipTextActive,
                           ]}
                         >
-                          🔥 Fallo
+                          Fallo
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -839,9 +883,16 @@ export const WorkoutsScreen: React.FC = () => {
 
                   {isExpanded && (
                     <View style={styles.guideExpandedBox}>
-                      <Text style={styles.guideSubHeader}>
-                        ✅ Cómo realizarlo correctamente (Paso a Paso):
-                      </Text>
+                      <View style={styles.guideHeaderRow}>
+                        <Ionicons
+                          name="checkmark-circle-outline"
+                          size={15}
+                          color="#34D399"
+                        />
+                        <Text style={styles.guideSubHeader}>
+                          Cómo realizarlo correctamente (Paso a Paso):
+                        </Text>
+                      </View>
                       {ex.stepByStep.map((step, sIdx) => (
                         <View key={sIdx} style={styles.stepRow}>
                           <Text style={styles.stepNumber}>{sIdx + 1}.</Text>
@@ -849,14 +900,12 @@ export const WorkoutsScreen: React.FC = () => {
                         </View>
                       ))}
 
-                      <Text
-                        style={[
-                          styles.guideSubHeader,
-                          { color: '#F87171', marginTop: 10 },
-                        ]}
-                      >
-                        ⚠️ Errores comunes a evitar:
-                      </Text>
+                      <View style={[styles.guideHeaderRow, { marginTop: 10 }]}>
+                        <Ionicons name="warning-outline" size={15} color="#F87171" />
+                        <Text style={[styles.guideSubHeader, { color: '#F87171' }]}>
+                          Errores comunes a evitar:
+                        </Text>
+                      </View>
                       {ex.commonMistakes.map((mistake, mIdx) => (
                         <View key={mIdx} style={styles.stepRow}>
                           <Text style={[styles.stepNumber, { color: '#F87171' }]}>
@@ -885,11 +934,14 @@ export const WorkoutsScreen: React.FC = () => {
       {section === 'videos' && (
         <>
           <View style={styles.card}>
-            <Text style={styles.filterLabel}>
-              🎬 Rutinas Guiadas en Video (&quot;Sígueme / Paso a Paso&quot;)
-            </Text>
+            <View style={styles.sectionTitleIconRow}>
+              <Ionicons name="videocam-outline" size={18} color={COLORS.info} />
+              <Text style={styles.filterLabel}>
+                Rutinas Guiadas en Video (&quot;Sígueme / Paso a Paso&quot;)
+              </Text>
+            </View>
             <Text style={styles.routineNote}>
-              Toca cualquier miniatura para abrir la rutina en la app de YouTube de tu Pixel 9 Pro, o registra sus calorías al terminar.
+              Toca cualquier miniatura para abrir la rutina en YouTube desde tu dispositivo, o registra sus calorías al terminar.
             </Text>
 
             {FEATURED_VIDEO_ROUTINES.map((vid) => (
@@ -948,9 +1000,10 @@ export const WorkoutsScreen: React.FC = () => {
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.filterLabel}>
-              🏆 Canales de Fitness Recomendados
-            </Text>
+            <View style={styles.sectionTitleIconRow}>
+              <Ionicons name="trophy-outline" size={18} color={COLORS.warning} />
+              <Text style={styles.filterLabel}>Canales de Fitness Recomendados</Text>
+            </View>
             <Text style={styles.routineNote}>
               Seleccionados por su calidad biomecánica, claridad al explicar la técnica y rutinas sin humo.
             </Text>
@@ -1147,7 +1200,10 @@ export const WorkoutsScreen: React.FC = () => {
                 Cálculo ACSM por METs + Ajuste de Frecuencia Cardíaca
               </Text>
             </View>
-            <Text style={styles.sportSummaryKcal}>🔥 {estimatedSportKcal} kcal</Text>
+            <View style={styles.sportSummaryKcalRow}>
+              <Ionicons name="flame" size={18} color={COLORS.energy} />
+              <Text style={styles.sportSummaryKcal}>{estimatedSportKcal} kcal</Text>
+            </View>
           </View>
 
           <TouchableOpacity style={styles.finishWorkoutBtn} onPress={handleLogClassicSport}>
@@ -1171,16 +1227,34 @@ export const WorkoutsScreen: React.FC = () => {
             <View key={w.id} style={styles.historyRow}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.exName}>{w.title}</Text>
-                <Text style={styles.exMeta}>
-                  {w.durationMinutes} min •{' '}
-                  {w.setsCompleted ? `${w.setsCompleted} series • ` : ''}
-                  {w.totalVolumeKg ? `${w.totalVolumeKg.toLocaleString()} kg • ` : ''}
-                  {w.avgHeartRate ? `${w.avgHeartRate} bpm • ` : ''}
-                  {w.source === 'amazfit_health_connect' ? '⌚ Amazfit Active 2' : '📱 App'}
-                </Text>
+                <View style={styles.historyMetaRow}>
+                  <Text style={styles.exMeta}>
+                    {w.durationMinutes} min •{' '}
+                    {w.setsCompleted ? `${w.setsCompleted} series • ` : ''}
+                    {w.totalVolumeKg ? `${w.totalVolumeKg.toLocaleString()} kg • ` : ''}
+                    {w.avgHeartRate ? `${w.avgHeartRate} bpm • ` : ''}
+                  </Text>
+                  <Ionicons
+                    name={
+                      w.source === 'amazfit_health_connect'
+                        ? 'watch-outline'
+                        : 'phone-portrait-outline'
+                    }
+                    size={12}
+                    color={COLORS.textMuted}
+                  />
+                  <Text style={styles.exMeta}>
+                    {w.source === 'amazfit_health_connect' ? 'Health Sync' : 'App'}
+                  </Text>
+                </View>
               </View>
               <Text style={styles.historyKcal}>-{w.caloriesBurned} kcal</Text>
-              <TouchableOpacity onPress={() => removeWorkoutEntry(w.id)}>
+              <TouchableOpacity
+                onPress={() => removeWorkoutEntry(w.id)}
+                hitSlop={HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel={`Eliminar ${w.title}`}
+              >
                 <Ionicons name="trash-outline" size={18} color="#EF4444" />
               </TouchableOpacity>
             </View>
@@ -1209,7 +1283,7 @@ export const WorkoutsScreen: React.FC = () => {
         setRestModalVisible(false);
       }}
     />
-    </View>
+    </KeyboardAvoidingView>
   );
 };
 
@@ -1328,7 +1402,7 @@ const styles = StyleSheet.create({
     color: '#38BDF8',
   },
   eqSub: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 10,
     marginTop: 2,
     textAlign: 'center',
@@ -1443,8 +1517,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#1E293B',
   },
+  demoToolbarLabelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   demoToolbarLabel: {
-    color: '#94A3B8',
+    color: COLORS.textMuted,
     fontSize: 11,
     fontWeight: '600',
   },
@@ -1497,7 +1576,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   exMeta: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 11,
     marginTop: 2,
   },
@@ -1599,10 +1678,16 @@ const styles = StyleSheet.create({
     marginTop: 10,
     lineHeight: 17,
   },
+  exTipRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 5,
+    marginTop: 5,
+  },
   exTip: {
+    flex: 1,
     color: '#38BDF8',
     fontSize: 11,
-    marginTop: 5,
     fontWeight: '600',
   },
   youtubeRow: {
@@ -1670,11 +1755,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#1E293B',
   },
+  guideHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 6,
+  },
   guideSubHeader: {
     color: '#34D399',
     fontSize: 12,
     fontWeight: '800',
-    marginBottom: 6,
   },
   stepRow: {
     flexDirection: 'row',
@@ -1919,14 +2009,31 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   sportSummarySub: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 11,
     marginTop: 2,
+  },
+  sportSummaryKcalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   sportSummaryKcal: {
     color: '#FB923C',
     fontSize: 18,
     fontWeight: '900',
+  },
+  sectionTitleIconRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 4,
+  },
+  historyMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexWrap: 'wrap',
   },
   historyRow: {
     flexDirection: 'row',
@@ -1974,7 +2081,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#1E293B',
   },
   routineProgLabel: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 10,
     fontWeight: '600',
   },
@@ -2034,6 +2141,9 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   failureChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     backgroundColor: '#020617',
     borderWidth: 1,
     borderColor: '#334155',
@@ -2062,7 +2172,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   stepperLabel: {
-    color: '#64748B',
+    color: COLORS.textMuted,
     fontSize: 10,
     fontWeight: '700',
     marginBottom: 5,
@@ -2079,8 +2189,9 @@ const styles = StyleSheet.create({
   },
   stepperBtn: {
     backgroundColor: '#1E293B',
-    paddingHorizontal: 8,
-    paddingVertical: 7,
+    paddingHorizontal: 9,
+    minHeight: 36,
+    justifyContent: 'center',
     borderRadius: 7,
   },
   stepperBtnText: {
