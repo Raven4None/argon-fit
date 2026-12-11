@@ -18,6 +18,7 @@ import {
   METABOLIC_STAGES,
 } from '../utils/fastingCalculator';
 import { NativeAdCard } from '../components/NativeAdCard';
+import { BreathingGuideModal } from '../components/BreathingGuideModal';
 import { COLORS, HIT_SLOP } from '../theme/tokens';
 
 const START_OFFSETS = [
@@ -32,15 +33,18 @@ export const FastingScreen: React.FC = () => {
     fasting,
     todayMetrics,
     profile,
+    mindfulnessSettings,
     setFastingProtocol,
     startFasting,
     endFasting,
     addWater,
+    updateMindfulnessSettings,
   } = useFitness();
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [selectedOffsetMin, setSelectedOffsetMin] = useState<number>(0);
   const [justFinishedSession, setJustFinishedSession] = useState<FastingSession | null>(null);
+  const [cravingModalVisible, setCravingModalVisible] = useState(false);
 
   useEffect(() => {
     if (!fasting.activeSession) return;
@@ -390,6 +394,75 @@ export const FastingScreen: React.FC = () => {
         </TouchableOpacity>
       </View>
 
+      {/* SOS Antojo (Mindfulness 4-4-4-4) + Notificación de Meta */}
+      <View style={styles.sosCard}>
+        <View style={styles.sosTopRow}>
+          <View style={styles.sosIconBox}>
+            <Ionicons name="leaf-outline" size={20} color={COLORS.primary} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.sosTitle}>¿Ola de hambre o ansiedad?</Text>
+            <Text style={styles.sosSub}>
+              2 min de respiración cuadrada (4-4-4-4) ayudan a bajar el pico de grelina.
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.sosBtn}
+            onPress={() => setCravingModalVisible(true)}
+            hitSlop={HIT_SLOP}
+            accessibilityRole="button"
+            accessibilityLabel="Iniciar respiración anti antojos de 2 minutos"
+          >
+            <Text style={styles.sosBtnText}>Respirar 2m</Text>
+          </TouchableOpacity>
+        </View>
+
+        <TouchableOpacity
+          style={styles.notifToggleRow}
+          onPress={() =>
+            void updateMindfulnessSettings({
+              fastingMilestoneNotifEnabled: !mindfulnessSettings.fastingMilestoneNotifEnabled,
+            })
+          }
+          accessibilityRole="switch"
+          accessibilityState={{ checked: mindfulnessSettings.fastingMilestoneNotifEnabled }}
+        >
+          <Ionicons
+            name={
+              mindfulnessSettings.fastingMilestoneNotifEnabled
+                ? 'notifications'
+                : 'notifications-off-outline'
+            }
+            size={16}
+            color={
+              mindfulnessSettings.fastingMilestoneNotifEnabled
+                ? COLORS.primary
+                : COLORS.textMuted
+            }
+          />
+          <Text style={styles.notifToggleText}>
+            Notificarme al cumplir la meta del ayuno
+          </Text>
+          <View
+            style={[
+              styles.notifPill,
+              mindfulnessSettings.fastingMilestoneNotifEnabled && styles.notifPillActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.notifPillText,
+                mindfulnessSettings.fastingMilestoneNotifEnabled && {
+                  color: COLORS.textOnAccent,
+                },
+              ]}
+            >
+              {mindfulnessSettings.fastingMilestoneNotifEnabled ? 'Activo' : 'Off'}
+            </Text>
+          </View>
+        </TouchableOpacity>
+      </View>
+
       {/* Línea de Tiempo de Etapas Metabólicas */}
       <View style={styles.card}>
         <Text style={styles.sectionLabel}>Etapas Metabólicas del Ayuno</Text>
@@ -491,6 +564,12 @@ export const FastingScreen: React.FC = () => {
           hidratación y consulta a un profesional de la salud ante cualquier duda.
         </Text>
       </View>
+
+      <BreathingGuideModal
+        visible={cravingModalVisible}
+        initialMode="fasting_craving"
+        onClose={() => setCravingModalVisible(false)}
+      />
     </ScrollView>
   );
 };
@@ -957,5 +1036,79 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     fontSize: 11,
     lineHeight: 16,
+  },
+  sosCard: {
+    backgroundColor: '#0F172A',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#10B98144',
+    marginBottom: 14,
+  },
+  sosTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  sosIconBox: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sosTitle: {
+    color: '#F8FAFC',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  sosSub: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    marginTop: 2,
+    lineHeight: 15,
+  },
+  sosBtn: {
+    backgroundColor: '#10B981',
+    paddingHorizontal: 11,
+    minHeight: 40,
+    borderRadius: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sosBtnText: {
+    color: '#020617',
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  notifToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#1E293B',
+    gap: 8,
+  },
+  notifToggleText: {
+    flex: 1,
+    color: '#CBD5E1',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  notifPill: {
+    backgroundColor: '#1E293B',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  notifPillActive: {
+    backgroundColor: '#10B981',
+  },
+  notifPillText: {
+    color: '#94A3B8',
+    fontSize: 11,
+    fontWeight: '800',
   },
 });

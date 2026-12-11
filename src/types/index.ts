@@ -1,8 +1,39 @@
-export type AppTabKey = 'dashboard' | 'nutrition' | 'fasting' | 'workouts' | 'analytics';
+export type AppTabKey =
+  | 'dashboard'
+  | 'nutrition'
+  | 'fasting'
+  | 'workouts'
+  | 'mindfulness'
+  | 'analytics';
 
 export type GoalType = 'deficit' | 'maintenance' | 'surplus';
+export type CalorieGoalOptionId =
+  | 'loss_moderate'
+  | 'loss_aggressive'
+  | 'maintenance'
+  | 'gain_lean'
+  | 'gain_aggressive';
 export type SexType = 'male' | 'female';
 export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active' | 'athlete';
+
+export type AuthProviderType = 'local' | 'google' | 'facebook';
+
+export interface AuthAccount {
+  id: string;
+  provider: AuthProviderType;
+  email: string;
+  displayName: string;
+  passwordHash?: string;
+  avatarUrl?: string;
+  onboardingCompleted: boolean;
+  createdAt: string;
+}
+
+export interface OAuthClientConfig {
+  googleAndroidClientId?: string;
+  googleWebClientId?: string;
+  facebookAppId?: string;
+}
 
 export type EquipmentMode = 'gym' | 'home' | 'calisthenics';
 export type MuscleGroup =
@@ -20,6 +51,7 @@ export type AvailableTime = 15 | 30 | 45 | 60;
 export type ClassicSportType = 'running' | 'swimming' | 'walking' | 'soccer' | 'weights';
 
 export type MealCategory = 'breakfast' | 'lunch' | 'snack' | 'dinner';
+export type HungerReason = 'physical' | 'post_workout' | 'stress_craving' | 'social_routine';
 
 export interface UserProfile {
   name: string;
@@ -29,7 +61,10 @@ export interface UserProfile {
   sex: SexType;
   activityLevel: ActivityLevel;
   goal: GoalType;
-  targetDeficitOrSurplus: number; // e.g., -400 kcal for deficit, +300 for surplus
+  goalOption?: CalorieGoalOptionId;
+  targetDeficitOrSurplus: number; // Diferencia calórica respecto al mantenimiento base
+  bodyFatPct?: number; // Opcional (habilita Katch-McArdle si se ingresa)
+  greetingStyle?: 'dynamic' | 'casual';
   stepGoal: number;
   waterGoalMl: number;
   geminiApiKey?: string;
@@ -50,6 +85,8 @@ export interface FoodEntry {
   carbsG: number;
   fatG: number;
   mealCategory: MealCategory;
+  hungerReason?: HungerReason;
+  satietyScore?: number; // 1 a 5 (Alimentación consciente)
   source: 'ai_text' | 'ai_photo' | 'barcode' | 'quick' | 'manual';
   barcode?: string;
 }
@@ -135,12 +172,24 @@ export interface WorkoutLogEntry {
   externalId?: string; // For deduplication with Health Connect / Zepp
 }
 
+export interface HeartRateReading {
+  timestamp: string; // HH:mm
+  bpm: number;
+  source: 'health_connect' | 'ble_live';
+}
+
 export interface DailyHealthMetrics {
   date: string; // YYYY-MM-DD
   steps: number;
   stepCalories: number;
+  activeCaloriesHealthConnect?: number;
   restingHeartRate?: number;
   avgHeartRate?: number;
+  latestHeartRate?: number;
+  latestHeartRateAt?: string;
+  minHeartRate?: number;
+  maxHeartRate?: number;
+  heartRateSamples?: HeartRateReading[];
   sleepHours?: number;
   waterMl: number;
   weightKg?: number;
@@ -164,4 +213,31 @@ export interface FastingState {
   customFastingHours: number;
   activeSession: FastingSession | null;
   history: FastingSession[];
+}
+
+export type BreathingModeId =
+  | 'recovery'
+  | 'fasting_craving'
+  | 'pre_sleep'
+  | 'pre_workout_focus'
+  | 'post_workout_reset';
+
+export type BreathingPhaseKind = 'inhale' | 'hold' | 'exhale' | 'pause';
+
+export interface MindfulnessSessionEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  timestamp: string;
+  mode: BreathingModeId;
+  modeLabel: string;
+  durationSeconds: number;
+  cyclesCompleted: number;
+}
+
+export interface MindfulnessSettings {
+  hapticsEnabled: boolean;
+  preSleepReminderEnabled: boolean;
+  preSleepReminderHour: number;
+  preSleepReminderMinute: number;
+  fastingMilestoneNotifEnabled: boolean;
 }

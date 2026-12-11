@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -14,7 +15,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { useFitness } from '../context/FitnessContext';
-import { AppTabKey, MealCategory } from '../types';
+import { AppTabKey, HungerReason, MealCategory } from '../types';
 import {
   analyzeFoodByPhoto,
   analyzeFoodByText,
@@ -23,6 +24,7 @@ import {
   ParsedFoodItem,
   searchOpenFoodFacts,
 } from '../services/nutritionService';
+import { HUNGER_REASON_META } from '../utils/mindfulnessProtocols';
 import { AIConsentModal } from '../components/AIConsentModal';
 import { COLORS, HIT_SLOP } from '../theme/tokens';
 
@@ -47,6 +49,11 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
 
   const [mode, setMode] = useState<'ai' | 'scanner' | 'search'>('ai');
   const [mealCategory, setMealCategory] = useState<MealCategory>('lunch');
+  const [selectedHungerReason, setSelectedHungerReason] = useState<HungerReason | undefined>(
+    undefined
+  );
+  const [selectedSatiety, setSelectedSatiety] = useState<number | undefined>(undefined);
+  const [showMindfulCheckin, setShowMindfulCheckin] = useState(true);
 
   // Estado para modo IA (Texto libre o Foto) + Consentimiento IA (Apple 5.1.2)
   const [aiInput, setAiInput] = useState('');
@@ -83,6 +90,13 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
     try {
       const items = await analyzeFoodByPhoto(base64, aiInput, apiKeyToUse);
       setPreviewItems(items);
+    } catch (err: any) {
+      if (err?.message === 'MISSING_GEMINI_KEY') {
+        Alert.alert(
+          'Visión IA requiere Gemini API Key',
+          'Para analizar fotos automáticamente sin un servidor, agrega tu clave gratuita de Google Gemini en Resumen → Ajustar perfil, o escribe el plato en texto o usa el escáner de código de barras.'
+        );
+      }
     } finally {
       setAiLoading(false);
     }
@@ -149,7 +163,10 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
 
   const handleConfirmPreview = () => {
     if (previewItems.length === 0) return;
-    addFoodEntries(previewItems, mealCategory, 'ai_text');
+    addFoodEntries(previewItems, mealCategory, 'ai_text', {
+      hungerReason: selectedHungerReason,
+      satietyScore: selectedSatiety,
+    });
     setPreviewItems([]);
     setAiInput('');
   };
@@ -257,6 +274,120 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
             </TouchableOpacity>
           );
         })}
+      </View>
+
+      {/* Chequeo rápido de Alimentación Consciente */}
+      <View style={styles.mindfulBox}>
+        <TouchableOpacity
+          style={styles.mindfulHeader}
+          onPress={() => setShowMindfulCheckin((prev) => !prev)}
+          hitSlop={HIT_SLOP}
+        >
+          <View style={styles.mindfulTitleGroup}>
+            <Ionicons name="leaf-outline" size={16} color={COLORS.primary} />
+            <Text style={styles.mindfulTitle}>Chequeo consciente (opcional)</Text>
+          </View>
+          <View style={styles.mindfulHeaderRight}>
+            {(selectedHungerReason || selectedSatiety) && (
+              <TouchableOpacity
+                onPress={() => {
+                  setSelectedHungerReason(undefined);
+                  setSelectedSatiety(undefined);
+                }}
+                hitSlop={HIT_SLOP}
+              >
+                <Text style={styles.mindfulClearText}>Limpiar</Text>
+              </TouchableOpacity>
+            )}
+            <Ionicons
+              name={showMindfulCheckin ? 'chevron-up' : 'chevron-down'}
+              size={16}
+              color={COLORS.textMuted}
+            />
+          </View>
+        </TouchableOpacity>
+
+        {showMindfulCheckin && (
+          <View style={styles.mindfulBody}>
+            <Text style={styles.mindfulLabel}>¿Por qué comes ahora?</Text>
+            <View style={styles.mindfulChipWrap}>
+              {(Object.keys(HUNGER_REASON_META) as HungerReason[]).map((reason) => {
+                const meta = HUNGER_REASON_META[reason];
+                const active = selectedHungerReason === reason;
+                return (
+                  <TouchableOpacity
+                    key={reason}
+                    style={[
+                      styles.mindfulChip,
+                      active && {
+                        borderColor: meta.color,
+                        backgroundColor: `${meta.color}22`,
+                      },
+                    ]}
+                    onPress={() =>
+                      setSelectedHungerReason((prev) => (prev === reason ? undefined : reason))
+                    }
+                  >
+                    <Ionicons
+                      name={meta.icon}
+                      size={13}
+                      color={active ? meta.color : COLORS.textMuted}
+                    />
+                    <Text
+                      style={[
+                        styles.mindfulChipText,
+                        active && { color: meta.color, fontWeight: '700' },
+                      ]}
+                    >
+                      {meta.shortLabel}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <View style={styles.satietyRow}>
+              <Text style={styles.mindfulLabel}>Saciedad (1-5):</Text>
+              <View style={styles.satietyBtns}>
+                {[1, 2, 3, 4, 5].map((level) => {
+                  const active = selectedSatiety === level;
+                  return (
+                    <TouchableOpacity
+                      key={level}
+                      style={[styles.satietyBtn, active && styles.satietyBtnActive]}
+                      onPress={() =>
+                        setSelectedSatiety((prev) => (prev === level ? undefined : level))
+                      }
+                    >
+                      <Text
+                        style={[
+                          styles.satietyBtnText,
+                          active && styles.satietyBtnTextActive,
+                        ]}
+                      >
+                        {level}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+
+            {selectedHungerReason === 'stress_craving' && onNavigate && (
+              <TouchableOpacity
+                style={styles.cravingPauseTip}
+                onPress={() => onNavigate('mindfulness')}
+              >
+                <Ionicons name="sparkles-outline" size={15} color={COLORS.warning} />
+                <Text style={styles.cravingPauseText}>
+                  Si es impulso por estrés, prueba 2 min de respiración 4-4-4-4 antes de picar.
+                  Abrir Mindfulness
+                </Text>
+                <Ionicons name="chevron-forward" size={14} color={COLORS.warning} />
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
       </View>
 
       {/* Selector de Modo: 1. IA Texto/Foto | 2. Escáner Código de Barras | 3. Buscador OpenFoodFacts */}
@@ -446,7 +577,12 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
               </View>
               <TouchableOpacity
                 style={styles.addChipBtn}
-                onPress={() => addFoodEntries([item], mealCategory, 'barcode')}
+                onPress={() =>
+                  addFoodEntries([item], mealCategory, 'barcode', {
+                    hungerReason: selectedHungerReason,
+                    satietyScore: selectedSatiety,
+                  })
+                }
               >
                 <Text style={styles.addChipBtnText}>+{item.calories} kcal</Text>
               </TouchableOpacity>
@@ -501,7 +637,11 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
                     },
                   ],
                   mealCategory,
-                  'quick'
+                  'quick',
+                  {
+                    hungerReason: selectedHungerReason,
+                    satietyScore: selectedSatiety,
+                  }
                 )
               }
             >
@@ -528,6 +668,40 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
               <Text style={styles.resultSub}>
                 {f.timestamp} • {f.portionDesc} • P: {f.proteinG}g | C: {f.carbsG}g | G: {f.fatG}g
               </Text>
+              {(f.hungerReason || f.satietyScore) && (
+                <View style={styles.loggedMindfulRow}>
+                  {f.hungerReason && (
+                    <View
+                      style={[
+                        styles.loggedMindfulPill,
+                        {
+                          borderColor: `${HUNGER_REASON_META[f.hungerReason].color}55`,
+                          backgroundColor: `${HUNGER_REASON_META[f.hungerReason].color}1A`,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={HUNGER_REASON_META[f.hungerReason].icon}
+                        size={11}
+                        color={HUNGER_REASON_META[f.hungerReason].color}
+                      />
+                      <Text
+                        style={[
+                          styles.loggedMindfulText,
+                          { color: HUNGER_REASON_META[f.hungerReason].color },
+                        ]}
+                      >
+                        {HUNGER_REASON_META[f.hungerReason].shortLabel}
+                      </Text>
+                    </View>
+                  )}
+                  {typeof f.satietyScore === 'number' && (
+                    <View style={styles.loggedMindfulPill}>
+                      <Text style={styles.loggedSatietyText}>Saciedad {f.satietyScore}/5</Text>
+                    </View>
+                  )}
+                </View>
+              )}
             </View>
             <Text style={[styles.previewKcal, { marginRight: 10 }]}>{f.calories} kcal</Text>
             <TouchableOpacity
@@ -877,5 +1051,144 @@ const styles = StyleSheet.create({
     color: '#F8FAFC',
     fontSize: 11,
     fontWeight: '700',
+  },
+  mindfulBox: {
+    backgroundColor: '#0F172A',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    marginBottom: 14,
+  },
+  mindfulHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  mindfulTitleGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  mindfulTitle: {
+    color: '#F8FAFC',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  mindfulHeaderRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  mindfulClearText: {
+    color: '#38BDF8',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  mindfulBody: {
+    marginTop: 10,
+    gap: 8,
+  },
+  mindfulLabel: {
+    color: '#94A3B8',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  mindfulChipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  mindfulChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#020617',
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  mindfulChipText: {
+    color: '#CBD5E1',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  satietyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 2,
+  },
+  satietyBtns: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  satietyBtn: {
+    width: 30,
+    height: 28,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#020617',
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  satietyBtnActive: {
+    backgroundColor: '#10B981',
+    borderColor: '#10B981',
+  },
+  satietyBtnText: {
+    color: '#CBD5E1',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  satietyBtnTextActive: {
+    color: '#020617',
+  },
+  cravingPauseTip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.35)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  cravingPauseText: {
+    flex: 1,
+    color: '#FDE68A',
+    fontSize: 11,
+    lineHeight: 15,
+    fontWeight: '600',
+  },
+  loggedMindfulRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
+  },
+  loggedMindfulPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#334155',
+    backgroundColor: '#020617',
+  },
+  loggedMindfulText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  loggedSatietyText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#94A3B8',
   },
 });

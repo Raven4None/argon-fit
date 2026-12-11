@@ -25,7 +25,8 @@ Antes de enviar a revisión en **App Store Connect** o **Google Play Console**, 
 - **Permisos declarados en `app.json`:**
   - `android.permission.health.READ_STEPS`: Mostrar pasos diarios y calcular NEAT.
   - `android.permission.health.READ_ACTIVE_CALORIES_BURNED` y `READ_TOTAL_CALORIES_BURNED`: Balance energético diario.
-  - `android.permission.health.READ_HEART_RATE`: Mostrar FC de reposo/media y ajustar estimación calórica deportiva.
+  - `android.permission.health.READ_HEART_RATE` y `READ_RESTING_HEART_RATE`: Mostrar FC de reposo/media, evaluar recuperación/estrés y ajustar estimación calórica deportiva.
+  - `android.permission.health.READ_SLEEP`: Leer horas de sueño para sugerir sesiones de respiración y descompresión nerviosa.
   - `android.permission.health.READ_EXERCISE`: Importar sesiones deportivas sin duplicación.
 - **Control del usuario:** Desconexión en 2 toques desde `Resumen → Desconectar Health Connect / Smartwatch`, con opción explícita de conservar o borrar sesiones importadas.
 - **Nota sobre `targetSdkVersion`:** Al compilar con EAS (`eas build`), verificar que `targetSdkVersion` sea `>= 35` (y `>= 36` según el calendario 2026 de Google Play).
@@ -51,12 +52,13 @@ Problem it solves: ArgonFit helps users track daily caloric intake, estimate tot
 Value it provides: All-in-one offline-first fitness, nutrition, fasting, and Health Connect wellness companion without mandatory account creation.
 
 3. ACCESS INSTRUCTIONS AND TEST CREDENTIALS
-No login or account is required. Launch the app to access all 5 tabs directly:
-- Balance: View daily energy balance ring, macros, water tracker, and Health Sync demo/native panel.
-- Nutrición: Test natural text food analysis (works offline; optional Gemini key triggers explicit consent modal first), barcode scanner (OpenFoodFacts), or 1-tap quick foods.
-- Ayuno: Select protocol (14:10, 16:8, 18:6, 20:4, Custom) and start/end fasting session.
-- Entrenar: Generate routine by time/equipment/muscle group, log sets/reps to trigger Rest Timer Pro, or log classic sports.
-- Resumen: View 7/30-day analytics, Privacy Policy / Medical Disclaimer modal, Health Connect disconnect, and full local data deletion.
+No login or account is required. Launch the app to access all 6 tabs directly:
+- Balance: View daily energy balance ring, macros, water tracker, Mindfulness quick card, and Health Sync demo/native panel.
+- Nutrición: Test natural text food analysis (works offline; optional Gemini key triggers explicit consent modal first), barcode scanner (OpenFoodFacts), 1-tap quick foods, and optional Mindful Eating check-in.
+- Ayuno: Select protocol (14:10, 16:8, 18:6, 20:4, Custom), start/end fasting session with milestone notification toggle, and launch 4-4-4-4 craving-control breathing.
+- Entrenar: Generate routine by time/equipment/muscle group, log sets/reps to trigger Rest Timer Pro with 4-6 guided breathing & local notification alerts, or log classic sports.
+- Mindfulness: Access guided visual + haptic breathing protocols (4-6, 4-4-4-4, 4-7-8, 3-2-3, 4-2-6), recovery & stress readiness insights, mindful eating stats, and notification/haptic settings.
+- Resumen: View 7/30-day analytics, stress & mindful eating summary, Privacy Policy / Medical Disclaimer modal, Health Connect disconnect, and full local data deletion.
 
 4. EXTERNAL SERVICES
 - OpenFoodFacts API (world.openfoodfacts.org) / Public food barcode & nutrition lookup.

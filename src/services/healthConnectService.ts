@@ -1,181 +1,418 @@
-import { Platform } from 'react-native';
-import { WorkoutLogEntry } from '../types';
-import { calculateStepCalories, getLocalDateString } from '../utils/energyCalculator';
+import { Linking, Platform } from 'react-native';
+import { ClassicSportType, HeartRateReading, WorkoutLogEntry } from '../types';
+import { calculateStepCalories, estimateSportCalories } from '../utils/energyCalculator';
 
-export interface AmazfitSyncPayload {
+export interface HealthConnectStatusInfo {
+  available: boolean;
+  sdkStatusCode?: number;
+  reason?: string;
+  needsProviderUpdate?: boolean;
+}
+
+export interface RealHealthConnectSyncResult {
+  ok: boolean;
+  errorReason?: string;
+  grantedPermissionsCount: number;
   stepsToday: number;
   stepCalories: number;
-  restingHeartRate: number;
-  avgHeartRate: number;
-  sleepHours: number;
+  activeCaloriesHealthConnect?: number;
+  restingHeartRate?: number;
+  avgHeartRate?: number;
+  latestHeartRate?: number;
+  latestHeartRateAt?: string;
+  minHeartRate?: number;
+  maxHeartRate?: number;
+  heartRateSamples: HeartRateReading[];
+  sleepHours?: number;
   importedWorkouts: WorkoutLogEntry[];
-  syncSource: 'android_health_connect_native' | 'amazfit_zepp_bridge';
   syncedAt: string;
 }
 
-function loadNativeHealthConnect(): any | null {
+function loadHealthConnect(): typeof import('react-native-health-connect') | null {
+  if (Platform.OS !== 'android') return null;
   try {
-    // Indirección controlada para evitar que Metro falle en Expo Go cuando el módulo nativo no está enlazado
-    const dynamicRequire = Function('return require')();
-    return dynamicRequire('react-native-health-connect');
+    const dynamicRequire: (name: string) => unknown = eval('require');
+    return dynamicRequire('react-native-health-connect') as typeof import('react-native-health-connect');
   } catch {
     return null;
   }
 }
 
-/**
- * Servicio de sincronización entre el Amazfit Active 2 (vía App Zepp) y el Google Pixel 9 Pro
- * utilizando Android Health Connect.
- *
- * En builds nativos de Android con el módulo `react-native-health-connect` vinculado,
- * consulta directamente `Steps`, `HeartRate` y `ExerciseSession`.
- * En entorno de desarrollo (Expo Go / Web), provee un puente de sincronización realista
- * para probar y simular sesiones del Amazfit Active 2.
- */
-export async function syncWithAmazfitHealthConnect(params: {
-  weightKg: number;
-  currentSteps: number;
-  simulatedPreset?: 'daily_steps' | 'soccer_match' | 'morning_run' | 'swim_session';
-}): Promise<AmazfitSyncPayload> {
-  const { weightKg, currentSteps, simulatedPreset = 'daily_steps' } = params;
-  const today = getLocalDateString();
-  const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+export async function getHealthConnectStatus(): Promise<HealthConnectStatusInfo> {
+  if (Platform.OS !== 'android') {
+    return {
+      available: false,
+      reason: 'Android Health Connect solo está disponible en dispositivos Android.',
+    };
+  }
 
-  // Intentar lectura nativa de Android Health Connect si el módulo nativo está presente en el APK
-  if (Platform.OS === 'android') {
-    try {
-      const hc = loadNativeHealthConnect();
-      if (hc && typeof hc.initialize === 'function') {
-        const isInitialized = await hc.initialize();
-        if (isInitialized) {
-          await hc.requestPermission([
-            { accessType: 'read', recordType: 'Steps' },
-            { accessType: 'read', recordType: 'ActiveCaloriesBurned' },
-            { accessType: 'read', recordType: 'HeartRate' },
-            { accessType: 'read', recordType: 'ExerciseSession' },
-          ]);
+  const hc = loadHealthConnect();
+  if (!hc || typeof hc.getSdkStatus !== 'function') {
+    return {
+      available: false,
+      reason: 'Módulo nativo react-native-health-connect no compilado en este entorno.',
+    };
+  }
 
-          const startOfDay = new Date();
-          startOfDay.setHours(0, 0, 0, 0);
-          const endOfDay = new Date();
-          const timeRangeFilter = {
-            operator: 'between',
-            startTime: startOfDay.toISOString(),
-            endTime: endOfDay.toISOString(),
-          };
-
-          const [stepsResult, hrResult] = await Promise.all([
-            hc.readRecords('Steps', { timeRangeFilter }),
-            hc.readRecords('HeartRate', { timeRangeFilter }).catch(() => null),
-          ]);
-
-          const totalSteps = (stepsResult?.records || []).reduce(
-            (sum: number, r: any) => sum + (r.count || 0),
-            0
-          );
-
-          const hrSamples: number[] = (hrResult?.records || []).flatMap((r: any) =>
-            Array.isArray(r.samples) ? r.samples.map((s: any) => s.beatsPerMinute).filter(Boolean) : []
-          );
-          const avgHrNative =
-            hrSamples.length > 0
-              ? Math.round(hrSamples.reduce((a, b) => a + b, 0) / hrSamples.length)
-              : 74;
-          const minHrNative = hrSamples.length > 0 ? Math.min(...hrSamples) : 58;
-
-          if (totalSteps > 0) {
-            return {
-              stepsToday: totalSteps,
-              stepCalories: calculateStepCalories(totalSteps, weightKg),
-              restingHeartRate: minHrNative,
-              avgHeartRate: avgHrNative,
-              sleepHours: 7.5,
-              importedWorkouts: [],
-              syncSource: 'android_health_connect_native',
-              syncedAt: nowTime,
-            };
-          }
-        }
-      }
-    } catch {
-      // Si corre en Expo Go sin el binario nativo precompilado, usamos el puente Zepp/Health Connect
+  try {
+    const status = await hc.getSdkStatus();
+    if (status === hc.SdkAvailabilityStatus.SDK_AVAILABLE) {
+      return { available: true, sdkStatusCode: status };
     }
+    if (status === hc.SdkAvailabilityStatus.SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED) {
+      return {
+        available: false,
+        sdkStatusCode: status,
+        needsProviderUpdate: true,
+        reason: 'Health Connect requiere actualización o activación desde Google Play.',
+      };
+    }
+    return {
+      available: false,
+      sdkStatusCode: status,
+      reason: 'Health Connect no está disponible en este dispositivo Android.',
+    };
+  } catch (err: any) {
+    return {
+      available: false,
+      reason: err?.message || 'No se pudo consultar el estado de Health Connect.',
+    };
+  }
+}
+
+export async function openHealthConnectAppSettings(): Promise<void> {
+  const hc = loadHealthConnect();
+  try {
+    if (hc && typeof hc.openHealthConnectSettings === 'function') {
+      hc.openHealthConnectSettings();
+      return;
+    }
+  } catch {
+    // Fallback al Play Store o ajustes
+  }
+  await Linking.openSettings().catch(() => {});
+}
+
+export async function openZeppAppOrStore(): Promise<void> {
+  const zeppPackage = 'com.huami.watch.hmwatchmanager';
+  try {
+    await Linking.openURL(`market://details?id=${zeppPackage}`);
+  } catch {
+    await Linking.openURL(
+      `https://play.google.com/store/apps/details?id=${zeppPackage}`
+    ).catch(() => {});
+  }
+}
+
+function mapExerciseTypeToSport(
+  exerciseType: number,
+  ExerciseTypeMap: typeof import('react-native-health-connect').ExerciseType
+): { sportType: ClassicSportType; label: string } {
+  switch (exerciseType) {
+    case ExerciseTypeMap.RUNNING:
+    case ExerciseTypeMap.RUNNING_TREADMILL:
+      return { sportType: 'running', label: 'Running' };
+    case ExerciseTypeMap.SWIMMING_POOL:
+    case ExerciseTypeMap.SWIMMING_OPEN_WATER:
+      return { sportType: 'swimming', label: 'Natación' };
+    case ExerciseTypeMap.SOCCER:
+      return { sportType: 'soccer', label: 'Fútbol' };
+    case ExerciseTypeMap.WALKING:
+    case ExerciseTypeMap.HIKING:
+      return { sportType: 'walking', label: 'Caminata' };
+    default:
+      return { sportType: 'weights', label: 'Entrenamiento' };
+  }
+}
+
+/**
+ * Sincronización 100% real con Android Health Connect (Zepp / Amazfit).
+ * No devuelve valores inventados ni mockups si no hay registros o permisos.
+ */
+export async function syncRealAmazfitHealthConnect(
+  weightKg: number
+): Promise<RealHealthConnectSyncResult> {
+  const now = new Date();
+  const syncedAt = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const emptyFail = (errorReason: string): RealHealthConnectSyncResult => ({
+    ok: false,
+    errorReason,
+    grantedPermissionsCount: 0,
+    stepsToday: 0,
+    stepCalories: 0,
+    heartRateSamples: [],
+    importedWorkouts: [],
+    syncedAt,
+  });
+
+  const statusInfo = await getHealthConnectStatus();
+  if (!statusInfo.available) {
+    return emptyFail(statusInfo.reason || 'Health Connect no disponible.');
   }
 
-  // Puente interactivo Zepp -> Health Connect para Amazfit Active 2
-  const importedWorkouts: WorkoutLogEntry[] = [];
-  let newSteps = Math.max(currentSteps, 6840);
-  let avgHr = 72;
-
-  if (simulatedPreset === 'daily_steps') {
-    newSteps = currentSteps > 0 ? currentSteps + 1450 : 7420;
-  } else if (simulatedPreset === 'soccer_match') {
-    newSteps = Math.max(currentSteps, 5200) + 6300;
-    avgHr = 154;
-    importedWorkouts.push({
-      id: `amazfit-soccer-${Date.now()}`,
-      externalId: `zepp-soccer-${today}`,
-      date: today,
-      timestamp: nowTime,
-      title: 'Partido de Fútbol (Amazfit Active 2)',
-      sportType: 'soccer',
-      durationMinutes: 60,
-      caloriesBurned: Math.round(weightKg * 8.4),
-      avgHeartRate: 154,
-      maxHeartRate: 184,
-      distanceKm: 6.4,
-      soccerFormat: '7v7',
-      intensity: 'high',
-      source: 'amazfit_health_connect',
-    });
-  } else if (simulatedPreset === 'morning_run') {
-    newSteps = Math.max(currentSteps, 4500) + 4800;
-    avgHr = 148;
-    importedWorkouts.push({
-      id: `amazfit-run-${Date.now()}`,
-      externalId: `zepp-run-${today}`,
-      date: today,
-      timestamp: nowTime,
-      title: 'Running 5K GPS (Amazfit Active 2)',
-      sportType: 'running',
-      durationMinutes: 27,
-      caloriesBurned: Math.round(weightKg * 4.5),
-      avgHeartRate: 148,
-      maxHeartRate: 173,
-      distanceKm: 5.0,
-      intensity: 'moderate',
-      source: 'amazfit_health_connect',
-    });
-  } else if (simulatedPreset === 'swim_session') {
-    newSteps = Math.max(currentSteps, 5100);
-    avgHr = 136;
-    importedWorkouts.push({
-      id: `amazfit-swim-${Date.now()}`,
-      externalId: `zepp-swim-${today}`,
-      date: today,
-      timestamp: nowTime,
-      title: 'Natación en Pileta (Amazfit Active 2)',
-      sportType: 'swimming',
-      durationMinutes: 40,
-      caloriesBurned: Math.round(weightKg * 5.2),
-      avgHeartRate: 136,
-      maxHeartRate: 161,
-      poolLaps: 48,
-      poolLengthM: 25,
-      distanceKm: 1.2,
-      intensity: 'moderate',
-      source: 'amazfit_health_connect',
-    });
+  const hc = loadHealthConnect();
+  if (!hc) {
+    return emptyFail('No se encontró el módulo nativo de Health Connect.');
   }
 
-  return {
-    stepsToday: newSteps,
-    stepCalories: calculateStepCalories(newSteps, weightKg),
-    restingHeartRate: 56,
-    avgHeartRate: avgHr,
-    sleepHours: 7.6,
-    importedWorkouts,
-    syncSource: 'amazfit_zepp_bridge',
-    syncedAt: nowTime,
-  };
+  try {
+    const initialized = await hc.initialize();
+    if (!initialized) {
+      return emptyFail('No se pudo inicializar Health Connect en este teléfono.');
+    }
+
+    const granted = await hc.requestPermission([
+      { accessType: 'read', recordType: 'Steps' },
+      { accessType: 'read', recordType: 'ActiveCaloriesBurned' },
+      { accessType: 'read', recordType: 'TotalCaloriesBurned' },
+      { accessType: 'read', recordType: 'HeartRate' },
+      { accessType: 'read', recordType: 'RestingHeartRate' },
+      { accessType: 'read', recordType: 'SleepSession' },
+      { accessType: 'read', recordType: 'ExerciseSession' },
+    ]);
+
+    const grantedTypes = new Set<string>(
+      (granted || [])
+        .map((p) => ('recordType' in p ? String(p.recordType) : ''))
+        .filter(Boolean)
+    );
+
+    if (grantedTypes.size === 0) {
+      return emptyFail(
+        'No otorgaste permisos en Health Connect. Abre Health Connect y permite lectura para ArgonFit.'
+      );
+    }
+
+    const startOfDay = new Date(now);
+    startOfDay.setHours(0, 0, 0, 0);
+    const sleepStart = new Date(startOfDay.getTime() - 12 * 3600 * 1000);
+
+    const todayFilter = {
+      operator: 'between' as const,
+      startTime: startOfDay.toISOString(),
+      endTime: now.toISOString(),
+    };
+    const sleepFilter = {
+      operator: 'between' as const,
+      startTime: sleepStart.toISOString(),
+      endTime: now.toISOString(),
+    };
+
+    const [
+      stepsAgg,
+      stepsRecs,
+      activeCalAgg,
+      heartRateRecs,
+      restingHrRecs,
+      sleepRecs,
+      exerciseRecs,
+    ] = await Promise.all([
+      grantedTypes.has('Steps')
+        ? hc
+            .aggregateRecord({ recordType: 'Steps', timeRangeFilter: todayFilter })
+            .catch(() => null)
+        : Promise.resolve(null),
+      grantedTypes.has('Steps')
+        ? hc.readRecords('Steps', { timeRangeFilter: todayFilter }).catch(() => null)
+        : Promise.resolve(null),
+      grantedTypes.has('ActiveCaloriesBurned')
+        ? hc
+            .aggregateRecord({
+              recordType: 'ActiveCaloriesBurned',
+              timeRangeFilter: todayFilter,
+            })
+            .catch(() => null)
+        : Promise.resolve(null),
+      grantedTypes.has('HeartRate')
+        ? hc.readRecords('HeartRate', { timeRangeFilter: todayFilter }).catch(() => null)
+        : Promise.resolve(null),
+      grantedTypes.has('RestingHeartRate')
+        ? hc
+            .readRecords('RestingHeartRate', { timeRangeFilter: todayFilter })
+            .catch(() => null)
+        : Promise.resolve(null),
+      grantedTypes.has('SleepSession')
+        ? hc.readRecords('SleepSession', { timeRangeFilter: sleepFilter }).catch(() => null)
+        : Promise.resolve(null),
+      grantedTypes.has('ExerciseSession')
+        ? hc
+            .readRecords('ExerciseSession', { timeRangeFilter: todayFilter })
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    // 1. Pasos reales: priorizar origen Zepp/Amazfit si existe para evitar duplicar con pasos del celular
+    const rawStepRecords = stepsRecs?.records || [];
+    const zeppStepRecords = rawStepRecords.filter((rec) => {
+      const origin = String(rec?.metadata?.dataOrigin || '').toLowerCase();
+      return origin.includes('huami') || origin.includes('zepp') || origin.includes('amazfit');
+    });
+
+    let stepsToday = 0;
+    if (zeppStepRecords.length > 0) {
+      stepsToday = Math.round(
+        zeppStepRecords.reduce((sum, r) => sum + (Number(r.count) || 0), 0)
+      );
+    } else if (typeof stepsAgg?.COUNT_TOTAL === 'number') {
+      stepsToday = Math.round(stepsAgg.COUNT_TOTAL);
+    } else {
+      stepsToday = Math.round(
+        rawStepRecords.reduce((sum, r) => sum + (Number(r.count) || 0), 0)
+      );
+    }
+
+    // 2. Calorías activas reales
+    const activeKcalRaw = activeCalAgg?.ACTIVE_CALORIES_TOTAL?.inKilocalories;
+    const activeCaloriesHealthConnect =
+      typeof activeKcalRaw === 'number' && activeKcalRaw > 0
+        ? Math.round(activeKcalRaw)
+        : undefined;
+    const stepCalories =
+      activeCaloriesHealthConnect ?? calculateStepCalories(stepsToday, weightKg);
+
+    // 3. Frecuencia cardíaca real (BPM)
+    const rawSamples = (heartRateRecs?.records || [])
+      .flatMap((rec) =>
+        Array.isArray(rec.samples)
+          ? rec.samples.map((s) => ({
+              timeMs: s?.time ? new Date(s.time).getTime() : 0,
+              timeIso: s?.time || '',
+              bpm: Math.round(Number(s?.beatsPerMinute) || 0),
+            }))
+          : []
+      )
+      .filter((s) => s.bpm > 25 && s.bpm < 245 && s.timeMs > 0)
+      .sort((a, b) => a.timeMs - b.timeMs);
+
+    const heartRateSamples: HeartRateReading[] = rawSamples.slice(-24).map((s) => ({
+      timestamp: new Date(s.timeMs).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
+      bpm: s.bpm,
+      source: 'health_connect',
+    }));
+
+    const latestSample = rawSamples[rawSamples.length - 1];
+    const avgHeartRate =
+      rawSamples.length > 0
+        ? Math.round(rawSamples.reduce((sum, s) => sum + s.bpm, 0) / rawSamples.length)
+        : undefined;
+    const minHeartRate =
+      rawSamples.length > 0 ? Math.min(...rawSamples.map((s) => s.bpm)) : undefined;
+    const maxHeartRate =
+      rawSamples.length > 0 ? Math.max(...rawSamples.map((s) => s.bpm)) : undefined;
+
+    const rhrRecords = restingHrRecs?.records || [];
+    const latestRhrRecord = rhrRecords[rhrRecords.length - 1];
+    const restingHeartRate =
+      latestRhrRecord && typeof latestRhrRecord.beatsPerMinute === 'number'
+        ? Math.round(latestRhrRecord.beatsPerMinute)
+        : undefined;
+
+    // 4. Sueño real
+    const sleepMs = (sleepRecs?.records || []).reduce((sum, rec) => {
+      if (!rec?.startTime || !rec?.endTime) return sum;
+      const diff = new Date(rec.endTime).getTime() - new Date(rec.startTime).getTime();
+      return sum + Math.max(0, diff);
+    }, 0);
+    const sleepHours =
+      sleepMs > 0 ? Number((sleepMs / (3600 * 1000)).toFixed(1)) : undefined;
+
+    // 5. Entrenamientos reales (ExerciseSession)
+    const todayIsoDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(now.getDate()).padStart(2, '0')}`;
+
+    const importedWorkouts: WorkoutLogEntry[] = (exerciseRecs?.records || [])
+      .map((ex, idx) => {
+        const startMs = new Date(ex.startTime).getTime();
+        const endMs = new Date(ex.endTime).getTime();
+        const durationMinutes = Math.max(1, Math.round((endMs - startMs) / 60000));
+        const { sportType, label } = mapExerciseTypeToSport(
+          ex.exerciseType,
+          hc.ExerciseType
+        );
+
+        const sessionHrSamples = rawSamples.filter(
+          (s) => s.timeMs >= startMs && s.timeMs <= endMs
+        );
+        const sessionAvgHr =
+          sessionHrSamples.length > 0
+            ? Math.round(
+                sessionHrSamples.reduce((sum, s) => sum + s.bpm, 0) /
+                  sessionHrSamples.length
+              )
+            : undefined;
+        const sessionMaxHr =
+          sessionHrSamples.length > 0
+            ? Math.max(...sessionHrSamples.map((s) => s.bpm))
+            : undefined;
+
+        const caloriesBurned = estimateSportCalories({
+          sportType,
+          durationMinutes,
+          weightKg,
+          intensity:
+            sessionAvgHr && sessionAvgHr >= 145
+              ? 'high'
+              : durationMinutes >= 25
+              ? 'moderate'
+              : 'low',
+          avgHeartRate: sessionAvgHr,
+        });
+
+        const origin = String(ex?.metadata?.dataOrigin || '');
+        const isZepp =
+          origin.toLowerCase().includes('huami') ||
+          origin.toLowerCase().includes('zepp') ||
+          origin.toLowerCase().includes('amazfit');
+
+        return {
+          id: `hc-${ex.metadata?.id || `${startMs}-${idx}`}`,
+          externalId: ex.metadata?.id || `hc-session-${ex.startTime}`,
+          date: todayIsoDate,
+          timestamp: new Date(startMs).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+          title: ex.title?.trim() || `${label} (${isZepp ? 'Amazfit' : 'Health Connect'})`,
+          sportType,
+          durationMinutes,
+          caloriesBurned,
+          avgHeartRate: sessionAvgHr,
+          maxHeartRate: sessionMaxHr,
+          intensity:
+            sessionAvgHr && sessionAvgHr >= 145 ? ('high' as const) : ('moderate' as const),
+          source: 'amazfit_health_connect' as const,
+        };
+      })
+      .filter((w) => w.durationMinutes >= 3);
+
+    return {
+      ok: true,
+      grantedPermissionsCount: grantedTypes.size,
+      stepsToday,
+      stepCalories,
+      activeCaloriesHealthConnect,
+      restingHeartRate,
+      avgHeartRate,
+      latestHeartRate: latestSample?.bpm,
+      latestHeartRateAt: latestSample
+        ? new Date(latestSample.timeMs).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+        : undefined,
+      minHeartRate,
+      maxHeartRate,
+      heartRateSamples,
+      sleepHours,
+      importedWorkouts,
+      syncedAt,
+    };
+  } catch (err: any) {
+    return emptyFail(err?.message || 'Error leyendo registros de Android Health Connect.');
+  }
 }

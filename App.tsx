@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Platform,
   StatusBar as RNStatusBar,
   StyleSheet,
@@ -14,13 +15,16 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { FitnessProvider } from './src/context/FitnessContext';
+import { FitnessProvider, useFitness } from './src/context/FitnessContext';
 import { AppTabKey } from './src/types';
 import { ErrorBoundary } from './src/components/ErrorBoundary';
+import { AuthScreen } from './src/screens/AuthScreen';
+import { OnboardingQuestionnaireScreen } from './src/screens/OnboardingQuestionnaireScreen';
 import { DashboardScreen } from './src/screens/DashboardScreen';
 import { NutritionScreen } from './src/screens/NutritionScreen';
 import { FastingScreen } from './src/screens/FastingScreen';
 import { WorkoutsScreen } from './src/screens/WorkoutsScreen';
+import { MindfulnessScreen } from './src/screens/MindfulnessScreen';
 import { AnalyticsProfileScreen } from './src/screens/AnalyticsProfileScreen';
 import { COLORS } from './src/theme/tokens';
 
@@ -55,6 +59,12 @@ const TABS: {
     activeIcon: 'barbell',
   },
   {
+    key: 'mindfulness',
+    label: 'Mindfulness',
+    icon: 'leaf-outline',
+    activeIcon: 'leaf',
+  },
+  {
     key: 'analytics',
     label: 'Resumen',
     icon: 'stats-chart-outline',
@@ -63,8 +73,39 @@ const TABS: {
 ];
 
 const MainShell: React.FC = () => {
+  const { currentAccount, authLoading, onboardingModalOpen } = useFitness();
   const [activeTab, setActiveTab] = useState<AppTabKey>('dashboard');
   const insets = useSafeAreaInsets();
+
+  if (authLoading) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+        <StatusBar style="light" />
+        <View style={styles.loadingGate}>
+          <ActivityIndicator size="large" color={COLORS.primary} />
+          <Text style={styles.loadingText}>Iniciando ArgonFit...</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (!currentAccount) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+        <StatusBar style="light" />
+        <AuthScreen />
+      </SafeAreaView>
+    );
+  }
+
+  if (!currentAccount.onboardingCompleted || onboardingModalOpen) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
+        <StatusBar style="light" />
+        <OnboardingQuestionnaireScreen />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
@@ -80,7 +121,10 @@ const MainShell: React.FC = () => {
           )}
           {activeTab === 'fasting' && <FastingScreen />}
           {activeTab === 'workouts' && <WorkoutsScreen />}
-          {activeTab === 'analytics' && <AnalyticsProfileScreen />}
+          {activeTab === 'mindfulness' && <MindfulnessScreen />}
+          {activeTab === 'analytics' && (
+            <AnalyticsProfileScreen onNavigate={(t) => setActiveTab(t)} />
+          )}
         </ErrorBoundary>
       </View>
 
@@ -114,6 +158,9 @@ const MainShell: React.FC = () => {
               </View>
               <Text
                 style={[styles.tabLabel, isFocused && styles.tabLabelActive]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
               >
                 {tab.label}
               </Text>
@@ -160,7 +207,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   iconPill: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 16,
   },
@@ -169,12 +216,24 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     color: COLORS.textMuted,
-    fontSize: 11,
+    fontSize: 9.5,
     fontWeight: '600',
     marginTop: 2,
   },
   tabLabelActive: {
     color: COLORS.primary,
     fontWeight: '800',
+  },
+  loadingGate: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    backgroundColor: COLORS.bgPrimary,
+  },
+  loadingText: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    fontWeight: '600',
   },
 });

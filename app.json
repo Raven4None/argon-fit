@@ -2,6 +2,7 @@
   "expo": {
     "name": "ArgonFit",
     "slug": "argon-fit",
+    "scheme": "argonfit",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -41,15 +42,19 @@
       "package": "com.raven.argonfit",
       "versionCode": 1,
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
+        "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundColor": "#020617"
       },
       "permissions": [
         "android.permission.CAMERA",
+        "android.permission.BLUETOOTH_SCAN",
+        "android.permission.BLUETOOTH_CONNECT",
         "android.permission.health.READ_STEPS",
         "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
         "android.permission.health.READ_TOTAL_CALORIES_BURNED",
         "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_RESTING_HEART_RATE",
+        "android.permission.health.READ_SLEEP",
         "android.permission.health.READ_EXERCISE"
       ]
     },
@@ -58,6 +63,10 @@
     },
     "plugins": [
       "expo-secure-store",
+      "expo-notifications",
+      "expo-web-browser",
+      "react-native-health-connect",
+      "./plugins/withArgonFitAndroid.js",
       [
         "expo-camera",
         {

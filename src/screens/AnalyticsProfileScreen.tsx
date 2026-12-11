@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -14,21 +14,42 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFitness } from '../context/FitnessContext';
 import {
   buildPeriodAnalytics,
+  CALORIE_GOAL_OPTIONS,
+  CALORIE_GOAL_ORDER,
+  calculateBaselineMaintenance,
   calculateBMR,
+  calculateGoalTargetCalories,
+  resolveGoalOptionId,
 } from '../utils/energyCalculator';
-import { GoalType } from '../types';
+import { AppTabKey, CalorieGoalOptionId } from '../types';
+import {
+  assessRecoveryAndStress,
+  buildMindfulEatingStats,
+} from '../utils/mindfulnessProtocols';
 import { LegalPrivacyModal } from '../components/LegalPrivacyModal';
 import { COLORS, HIT_SLOP } from '../theme/tokens';
 
-export const AnalyticsProfileScreen: React.FC = () => {
+interface AnalyticsProfileScreenProps {
+  onNavigate?: (tab: AppTabKey) => void;
+}
+
+export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
+  onNavigate,
+}) => {
   const {
+    currentAccount,
     profile,
     foods,
     workouts,
     dailyMetrics,
+    todayMetrics,
+    mindfulnessSessions,
+    todayMindfulnessMinutes,
     updateProfile,
     disconnectHealthConnect,
     resetAllUserData,
+    logout,
+    openOnboardingEditor,
   } = useFitness();
 
   const [period, setPeriod] = useState<7 | 30>(7);
@@ -42,8 +63,33 @@ export const AnalyticsProfileScreen: React.FC = () => {
   const [stepGoalInput, setStepGoalInput] = useState(String(profile.stepGoal));
   const [apiKeyInput, setApiKeyInput] = useState(profile.geminiApiKey || '');
 
+  useEffect(() => {
+    setWeightInput(String(profile.weightKg));
+    setHeightInput(String(profile.heightCm));
+    setAgeInput(String(profile.age));
+    setStepGoalInput(String(profile.stepGoal));
+    setApiKeyInput(profile.geminiApiKey || '');
+  }, [
+    profile.weightKg,
+    profile.heightCm,
+    profile.age,
+    profile.stepGoal,
+    profile.geminiApiKey,
+  ]);
+
   const analytics = buildPeriodAnalytics(period, profile, foods, workouts, dailyMetrics);
   const bmr = calculateBMR(profile);
+  const maintenanceKcal = calculateBaselineMaintenance(profile);
+  const currentGoalOption = resolveGoalOptionId(profile);
+  const mindfulEating = buildMindfulEatingStats(foods);
+  const readiness = assessRecoveryAndStress(
+    todayMetrics,
+    foods.slice(0, 20),
+    todayMindfulnessMinutes
+  );
+  const totalMindfulMinutes = Math.round(
+    mindfulnessSessions.reduce((sum, s) => sum + s.durationSeconds, 0) / 60
+  );
 
   // Distribución de entrenamientos por tipo de deporte en el período
   const sportBreakdown = workouts.reduce(
@@ -303,13 +349,114 @@ export const AnalyticsProfileScreen: React.FC = () => {
         </View>
       </View>
 
-      {/* Tarjeta de Perfil Energético + Amazfit Active 2 + API Key */}
+      {/* Mindfulness, Sueño y Alimentación Consciente */}
       <View style={styles.card}>
         <View style={styles.profileHeaderRow}>
-          <View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.cardTitle}>Estrés, Recuperación y Alimentación Consciente</Text>
+            <Text style={styles.cardSub}>
+              {readiness.score !== null
+                ? `Readiness ${readiness.score}/100 (${readiness.statusLabel})`
+                : readiness.statusLabel}{' '}
+              • Sueño{' '}
+              {readiness.sleepHoursUsed !== null
+                ? `${readiness.sleepHoursUsed.toFixed(1)}h`
+                : '--'}{' '}
+              • FC reposo{' '}
+              {readiness.restingHrUsed !== null ? `${readiness.restingHrUsed} bpm` : '--'}
+            </Text>
+          </View>
+          {onNavigate && (
+            <TouchableOpacity
+              style={styles.editBtn}
+              onPress={() => onNavigate('mindfulness')}
+            >
+              <Ionicons name="leaf-outline" size={15} color="#10B981" />
+              <Text style={[styles.editBtnText, { color: '#10B981' }]}>Abrir</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <View style={styles.mindfulMetricsGrid}>
+          <View style={styles.mindfulMetricCell}>
+            <Text style={styles.mindfulMetricLabel}>Mindfulness total</Text>
+            <Text style={[styles.mindfulMetricValue, { color: '#10B981' }]}>
+              {totalMindfulMinutes} min
+            </Text>
+            <Text style={styles.mindfulMetricSub}>
+              {mindfulnessSessions.length} sesiones
+            </Text>
+          </View>
+
+          <View style={styles.mindfulMetricCell}>
+            <Text style={styles.mindfulMetricLabel}>Hambre física</Text>
+            <Text style={[styles.mindfulMetricValue, { color: '#38BDF8' }]}>
+              {mindfulEating.physicalCalories} kcal
+            </Text>
+            <Text style={styles.mindfulMetricSub}>etiquetadas</Text>
+          </View>
+
+          <View style={styles.mindfulMetricCell}>
+            <Text style={styles.mindfulMetricLabel}>Estrés / Antojo</Text>
+            <Text style={[styles.mindfulMetricValue, { color: '#F59E0B' }]}>
+              {mindfulEating.stressCalories} kcal
+            </Text>
+            <Text style={styles.mindfulMetricSub}>
+              {mindfulEating.stressCount} comidas • Saciedad{' '}
+              {mindfulEating.avgSatiety !== null ? `${mindfulEating.avgSatiety}/5` : '—'}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Tarjeta de Cuenta Activa y Personalización */}
+      {currentAccount && (
+        <View style={styles.card}>
+          <View style={styles.profileHeaderRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>
+                Cuenta: {currentAccount.displayName}
+              </Text>
+              <Text style={styles.cardSub}>
+                {currentAccount.email} • Acceso:{' '}
+                {currentAccount.provider === 'google'
+                  ? 'Gmail (Google)'
+                  : currentAccount.provider === 'facebook'
+                  ? 'Facebook'
+                  : 'Cuenta Local'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.logoutBtn}
+              onPress={() => {
+                void logout();
+              }}
+            >
+              <Ionicons name="log-out-outline" size={15} color="#FCA5A5" />
+              <Text style={styles.logoutBtnText}>Salir</Text>
+            </TouchableOpacity>
+          </View>
+
+          <TouchableOpacity
+            style={styles.questionnaireBtn}
+            onPress={openOnboardingEditor}
+          >
+            <Ionicons name="calculator-outline" size={16} color={COLORS.primary} />
+            <Text style={styles.questionnaireBtnText}>
+              Abrir Cuestionario Calórico (Mantenimiento / Pérdida / Volumen)
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* Tarjeta de Perfil Energético + Amazfit + API Key */}
+      <View style={styles.card}>
+        <View style={styles.profileHeaderRow}>
+          <View style={{ flex: 1 }}>
             <Text style={styles.cardTitle}>Tu Perfil Fisiológico y Dispositivos</Text>
             <Text style={styles.cardSub}>
-              {profile.weightKg} kg • {profile.heightCm} cm • {profile.age} años • TMB Base: {bmr} kcal
+              {profile.weightKg} kg • {profile.heightCm} cm • {profile.age} años • TMB: {bmr} •
+              Mant: {maintenanceKcal} kcal
             </Text>
           </View>
           <TouchableOpacity
@@ -323,32 +470,46 @@ export const AnalyticsProfileScreen: React.FC = () => {
           </TouchableOpacity>
         </View>
 
-        {/* Selector rápido de Objetivo */}
-        <Text style={styles.fieldLabel}>Objetivo Nutricional Actual</Text>
-        <View style={styles.goalRow}>
-          {[
-            { key: 'deficit' as GoalType, label: 'Déficit (-400 kcal)', desc: 'Definición' },
-            { key: 'maintenance' as GoalType, label: 'Mantenimiento', desc: 'Recomp' },
-            { key: 'surplus' as GoalType, label: 'Superávit (+300)', desc: 'Masa Muscular' },
-          ].map((g) => {
-            const active = profile.goal === g.key;
+        {/* Selector de las 5 Opciones Basadas en Evidencia */}
+        <Text style={styles.fieldLabel}>
+          Plan Calórico (2 Pérdida • Mantenimiento • 2 Volumen)
+        </Text>
+        <View style={styles.goalOptionsCol}>
+          {CALORIE_GOAL_ORDER.map((optId: CalorieGoalOptionId) => {
+            const opt = CALORIE_GOAL_OPTIONS[optId];
+            const active = currentGoalOption === optId;
+            const targetKcal = calculateGoalTargetCalories(maintenanceKcal, {
+              ...profile,
+              goal: opt.category,
+              goalOption: optId,
+            });
             return (
               <TouchableOpacity
-                key={g.key}
+                key={optId}
                 style={[styles.goalChip, active && styles.goalChipActive]}
                 onPress={() =>
                   updateProfile({
-                    goal: g.key,
-                    targetDeficitOrSurplus:
-                      g.key === 'deficit' ? -400 : g.key === 'surplus' ? 300 : 0,
+                    goal: opt.category,
+                    goalOption: optId,
+                    targetDeficitOrSurplus: Math.round(maintenanceKcal * opt.pctDelta),
                   })
                 }
               >
-                <Text style={[styles.goalChipTitle, active && { color: '#020617' }]}>
-                  {g.label}
-                </Text>
-                <Text style={[styles.goalChipSub, active && { color: '#064E3B' }]}>
-                  {g.desc}
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.goalChipTitle, active && { color: '#020617' }]}>
+                    {opt.title}
+                  </Text>
+                  <Text style={[styles.goalChipSub, active && { color: '#064E3B' }]}>
+                    {opt.badge} • {opt.weeklyRateDesc}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.goalKcalPill,
+                    active && { color: '#020617', fontWeight: '900' },
+                  ]}
+                >
+                  {targetKcal} kcal
                 </Text>
               </TouchableOpacity>
             );
@@ -736,13 +897,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   goalChip: {
-    flex: 1,
+    flexDirection: 'row',
     backgroundColor: '#020617',
-    padding: 10,
+    padding: 12,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: '#1E293B',
     alignItems: 'center',
+    justifyContent: 'space-between',
   },
   goalChipActive: {
     backgroundColor: '#10B981',
@@ -750,13 +912,12 @@ const styles = StyleSheet.create({
   },
   goalChipTitle: {
     color: '#F8FAFC',
-    fontSize: 11,
+    fontSize: 12.5,
     fontWeight: '800',
-    textAlign: 'center',
   },
   goalChipSub: {
     color: COLORS.textMuted,
-    fontSize: 10,
+    fontSize: 10.5,
     marginTop: 2,
   },
   editForm: {
@@ -872,5 +1033,76 @@ const styles = StyleSheet.create({
     color: '#FCA5A5',
     fontSize: 13,
     fontWeight: '800',
+  },
+  mindfulMetricsGrid: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
+  },
+  mindfulMetricCell: {
+    flex: 1,
+    backgroundColor: '#020617',
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+  },
+  mindfulMetricLabel: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+  },
+  mindfulMetricValue: {
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: 4,
+  },
+  mindfulMetricSub: {
+    color: COLORS.textMuted,
+    fontSize: 10.5,
+    marginTop: 2,
+  },
+  logoutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+    borderWidth: 1,
+    borderColor: '#EF4444',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  logoutBtnText: {
+    color: '#FCA5A5',
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  questionnaireBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    marginTop: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: '#10B98166',
+  },
+  questionnaireBtnText: {
+    color: COLORS.primary,
+    fontSize: 12,
+    fontWeight: '800',
+    flexShrink: 1,
+  },
+  goalOptionsCol: {
+    gap: 8,
+  },
+  goalKcalPill: {
+    color: COLORS.info,
+    fontSize: 13,
+    fontWeight: '800',
+    marginLeft: 8,
   },
 });

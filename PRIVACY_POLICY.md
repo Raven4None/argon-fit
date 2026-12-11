@@ -26,7 +26,7 @@ Si decides ingresar una clave personal de Google Gemini API, se resguarda cifrad
 ---
 
 ## 3. Declaración de Uso Limitado — Android Health Connect / Google Health
-Cuando el usuario conecta Android Health Connect en dispositivos Android compatibles, ArgonFit solicita permisos de solo lectura (`READ_STEPS`, `READ_ACTIVE_CALORIES_BURNED`, `READ_TOTAL_CALORIES_BURNED`, `READ_HEART_RATE`, `READ_EXERCISE`) exclusivamente para mostrar su gasto energético diario y actividad deportiva dentro de la propia aplicación.
+Cuando el usuario conecta Android Health Connect en dispositivos Android compatibles, ArgonFit solicita permisos de solo lectura (`READ_STEPS`, `READ_ACTIVE_CALORIES_BURNED`, `READ_TOTAL_CALORIES_BURNED`, `READ_HEART_RATE`, `READ_RESTING_HEART_RATE`, `READ_SLEEP`, `READ_EXERCISE`) exclusivamente para mostrar su gasto energético diario, recuperación del sueño/pulso y actividad deportiva dentro de la propia aplicación.
 
 > **Cláusula de Uso Limitado (Limited Use):**  
 > El uso de la información recibida desde Android Health Connect / Google Health API se adhiere estrictamente a la [Política de Datos de Usuario y Desarrollador de Google Health](https://developers.google.com/health/policies/health-api-developer-user-data-policy), incluidos los requisitos de Uso Limitado:

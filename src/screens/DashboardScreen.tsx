@@ -10,16 +10,28 @@ import {
 import Svg, { Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { useFitness } from '../context/FitnessContext';
-import { AppTabKey } from '../types';
+import { AppTabKey, BreathingModeId } from '../types';
 import {
+  CALORIE_GOAL_OPTIONS,
   calculateDynamicTDEE,
   calculateMacroTargets,
+  resolveGoalOptionId,
 } from '../utils/energyCalculator';
 import {
   FASTING_PROTOCOLS,
   formatDurationHMS,
   getMetabolicStage,
 } from '../utils/fastingCalculator';
+import {
+  assessRecoveryAndStress,
+  BREATHING_PROTOCOLS,
+} from '../utils/mindfulnessProtocols';
+import {
+  openHealthConnectAppSettings,
+  openZeppAppOrStore,
+} from '../services/healthConnectService';
+import { BreathingGuideModal } from '../components/BreathingGuideModal';
+import { HeartRateMonitorModal } from '../components/HeartRateMonitorModal';
 import { COLORS, HIT_SLOP } from '../theme/tokens';
 
 interface Props {
@@ -29,15 +41,28 @@ interface Props {
 export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
   const {
     profile,
+    foods,
     todayFoods,
     todayWorkouts,
     todayMetrics,
     fasting,
+    todayMindfulnessMinutes,
+    liveBleBpm,
+    bleConnectedDeviceName,
     addWater,
     triggerAmazfitSync,
   } = useFitness();
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [breathingModalVisible, setBreathingModalVisible] = useState(false);
+  const [breathingMode, setBreathingMode] = useState<BreathingModeId>('recovery');
+  const [hrModalVisible, setHrModalVisible] = useState(false);
+
+  const readiness = assessRecoveryAndStress(
+    todayMetrics,
+    foods.slice(0, 20),
+    todayMindfulnessMinutes
+  );
 
   useEffect(() => {
     if (!fasting.activeSession) return;
@@ -68,8 +93,18 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
   const consumedCarbs = todayFoods.reduce((sum, f) => sum + f.carbsG, 0);
   const consumedFat = todayFoods.reduce((sum, f) => sum + f.fatG, 0);
 
-  const tdee = calculateDynamicTDEE(profile, todayMetrics.steps, todayWorkouts);
+  const tdee = calculateDynamicTDEE(
+    profile,
+    todayMetrics.steps,
+    todayWorkouts,
+    todayMetrics.activeCaloriesHealthConnect
+  );
   const macroTargets = calculateMacroTargets(profile, tdee.dailyTargetCalories);
+  const activeGoalMeta = CALORIE_GOAL_OPTIONS[resolveGoalOptionId(profile)];
+
+  const currentHour = new Date().getHours();
+  const timeGreeting =
+    currentHour < 12 ? 'Buenos días' : currentHour < 19 ? 'Buenas tardes' : 'Buenas noches';
 
   const remainingCalories = tdee.dailyTargetCalories - consumedCalories;
   const netEnergyBalance = consumedCalories - tdee.totalBurned;
@@ -82,15 +117,15 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
   const progress = Math.min(1.15, Math.max(0, consumedCalories / tdee.dailyTargetCalories));
   const strokeDashoffset = circumference - Math.min(1, progress) * circumference;
 
-  const handleAmazfitSync = async (
-    preset: 'daily_steps' | 'soccer_match' | 'morning_run' | 'swim_session'
-  ) => {
+  const handleAmazfitSync = async () => {
     setSyncing(true);
     setSyncMessage(null);
     try {
-      const msg = await triggerAmazfitSync(preset);
-      setSyncMessage(msg);
-      setShowWatchMenu(false);
+      const res = await triggerAmazfitSync();
+      setSyncMessage(res.message);
+      if (res.ok) {
+        setShowWatchMenu(false);
+      }
     } finally {
       setSyncing(false);
     }
@@ -101,14 +136,11 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
       {/* Top Header + Smartwatch Status */}
       <View style={styles.headerRow}>
         <View style={{ flex: 1, paddingRight: 8 }}>
-          <Text style={styles.greeting}>Hola, {profile.name}</Text>
+          <Text style={styles.greeting}>
+            {timeGreeting}, {profile.name}
+          </Text>
           <Text style={styles.subtitle}>
-            Resumen Diario • Meta:{' '}
-            {profile.goal === 'deficit'
-              ? 'Déficit Calórico'
-              : profile.goal === 'surplus'
-              ? 'Volumen Muscular'
-              : 'Mantenimiento'}
+            {activeGoalMeta.shortTitle} • Mantenimiento {tdee.baselineMaintenance} kcal
           </Text>
         </View>
 
@@ -161,46 +193,51 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
           <View style={styles.syncButtonsGrid}>
             <TouchableOpacity
               style={styles.syncActionBtn}
-              onPress={() => handleAmazfitSync('daily_steps')}
+              onPress={handleAmazfitSync}
               disabled={syncing}
               accessibilityRole="button"
             >
-              <Ionicons name="footsteps-outline" size={16} color={COLORS.info} />
-              <Text style={styles.syncActionText}>Sync Pasos y FC</Text>
+              <Ionicons name="sync-outline" size={16} color={COLORS.primary} />
+              <Text style={styles.syncActionText}>Sincronizar Health Connect</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.syncActionBtn}
-              onPress={() => handleAmazfitSync('soccer_match')}
-              disabled={syncing}
+              onPress={() => {
+                setShowWatchMenu(false);
+                setHrModalVisible(true);
+              }}
               accessibilityRole="button"
             >
-              <Ionicons name="football-outline" size={16} color={COLORS.primary} />
-              <Text style={styles.syncActionText}>Simulador: Fútbol</Text>
+              <Ionicons name="heart-outline" size={16} color={COLORS.danger} />
+              <Text style={styles.syncActionText}>Pulso BLE en Vivo</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.syncActionBtn}
-              onPress={() => handleAmazfitSync('morning_run')}
-              disabled={syncing}
+              onPress={() => {
+                void openHealthConnectAppSettings();
+              }}
               accessibilityRole="button"
             >
-              <Ionicons name="walk-outline" size={16} color={COLORS.warning} />
-              <Text style={styles.syncActionText}>Simulador: Running</Text>
+              <Ionicons name="shield-checkmark-outline" size={16} color={COLORS.info} />
+              <Text style={styles.syncActionText}>Permisos Health Connect</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={styles.syncActionBtn}
-              onPress={() => handleAmazfitSync('swim_session')}
-              disabled={syncing}
+              onPress={() => {
+                void openZeppAppOrStore();
+              }}
               accessibilityRole="button"
             >
-              <Ionicons name="water-outline" size={16} color={COLORS.indigo} />
-              <Text style={styles.syncActionText}>Simulador: Natación</Text>
+              <Ionicons name="watch-outline" size={16} color={COLORS.warning} />
+              <Text style={styles.syncActionText}>Abrir App Zepp</Text>
             </TouchableOpacity>
           </View>
           <Text style={styles.watchDemoNote}>
-            En compilación nativa Android lee datos reales de Health Connect; en Expo Go usa presets de demostración.
+            En Zepp activa Perfil → Cuentas de terceros → Health Connect, o activa Difusión de
+            frecuencia cardíaca en el reloj para ver tus BPM en vivo aquí.
           </Text>
         </View>
       )}
@@ -379,35 +416,44 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
         </View>
       </View>
 
-      {/* Quick Action Cards: Steps (Amazfit) + Hydration */}
+      {/* Quick Action Cards: Steps (Real Health Connect) + Hydration */}
       <View style={styles.twoColGrid}>
-        <TouchableOpacity
-          style={styles.statCard}
-          onPress={() => handleAmazfitSync('daily_steps')}
-          activeOpacity={0.85}
-        >
+        <View style={styles.statCard}>
           <View style={styles.statCardHeader}>
-            <Ionicons name="footsteps" size={20} color="#10B981" />
-            <Text style={styles.statCardTag}>Amazfit Active 2</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <Ionicons name="footsteps" size={18} color="#10B981" />
+              <Text style={styles.statCardTag}>Pasos Hoy</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.syncChipBtn}
+              onPress={handleAmazfitSync}
+              disabled={syncing}
+              hitSlop={HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Sincronizar pasos reales desde Health Connect"
+            >
+              <Ionicons name="sync-outline" size={12} color={COLORS.primary} />
+              <Text style={styles.syncChipText}>{syncing ? '...' : 'Sync'}</Text>
+            </TouchableOpacity>
           </View>
           <Text style={styles.statBigValue}>
             {todayMetrics.steps.toLocaleString()}
           </Text>
           <Text style={styles.statSubtext}>
-            Meta: {profile.stepGoal.toLocaleString()} pasos • {todayMetrics.stepCalories} kcal
+            Meta: {profile.stepGoal.toLocaleString()} • {todayMetrics.stepCalories} kcal
           </Text>
           <View style={[styles.progressTrack, { marginTop: 8 }]}>
             <View
               style={[
                 styles.progressFill,
                 {
-                  width: `${Math.min(100, (todayMetrics.steps / profile.stepGoal) * 100)}%`,
+                  width: `${Math.min(100, (todayMetrics.steps / Math.max(1, profile.stepGoal)) * 100)}%`,
                   backgroundColor: '#10B981',
                 },
               ]}
             />
           </View>
-        </TouchableOpacity>
+        </View>
 
         <View style={styles.statCard}>
           <View style={styles.statCardHeader}>
@@ -481,6 +527,98 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
           </Text>
         </View>
       </TouchableOpacity>
+
+      {/* Tarjeta de Pulsaciones por Minuto (Smartwatch Amazfit BLE / Health Connect) */}
+      <TouchableOpacity
+        style={styles.hrCard}
+        onPress={() => setHrModalVisible(true)}
+        activeOpacity={0.85}
+      >
+        <View style={styles.hrIconCircle}>
+          <Ionicons name="heart" size={20} color={COLORS.danger} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.hrTitle}>
+            Pulsaciones:{' '}
+            {liveBleBpm !== null
+              ? `${liveBleBpm} BPM (En vivo • ${bleConnectedDeviceName})`
+              : todayMetrics.latestHeartRate !== undefined
+              ? `${todayMetrics.latestHeartRate} BPM (${todayMetrics.latestHeartRateAt || 'hoy'})`
+              : '-- BPM'}
+          </Text>
+          <Text style={styles.hrSub}>
+            Reposo: {todayMetrics.restingHeartRate ?? '--'} bpm • Prom:{' '}
+            {todayMetrics.avgHeartRate ?? '--'} • Máx: {todayMetrics.maxHeartRate ?? '--'}
+          </Text>
+        </View>
+        <View style={styles.hrBtnPill}>
+          <Ionicons name="bluetooth-outline" size={13} color={COLORS.danger} />
+          <Text style={styles.hrBtnText}>{liveBleBpm ? 'En vivo' : 'Medir BPM'}</Text>
+        </View>
+      </TouchableOpacity>
+
+      <HeartRateMonitorModal
+        visible={hrModalVisible}
+        onClose={() => setHrModalVisible(false)}
+      />
+
+      {/* Tarjeta Compacta de Mindfulness y Recuperación */}
+      <View style={styles.mindfulnessCard}>
+        <View style={styles.mindfulnessTopRow}>
+          <View style={styles.mindfulnessTitleWrap}>
+            <Ionicons name="leaf" size={18} color={readiness.accentColor} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.mindfulnessTitle}>
+                Mindfulness y Recuperación •{' '}
+                {readiness.score !== null
+                  ? `${readiness.score}/100 (${readiness.statusLabel})`
+                  : readiness.statusLabel}
+              </Text>
+              <Text style={styles.mindfulnessSub}>
+                {todayMindfulnessMinutes} min hoy • Sueño{' '}
+                {readiness.sleepHoursUsed !== null
+                  ? `${readiness.sleepHoursUsed.toFixed(1)}h`
+                  : '--'}{' '}
+                • FC {readiness.restingHrUsed !== null ? `${readiness.restingHrUsed} bpm` : '--'}
+              </Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            onPress={() => onNavigate('mindfulness')}
+            hitSlop={HIT_SLOP}
+            style={styles.mindfulnessMoreBtn}
+          >
+            <Text style={styles.mindfulnessMoreText}>Abrir</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.mindfulnessQuickRow}>
+          {(['recovery', 'fasting_craving', 'pre_sleep'] as BreathingModeId[]).map((modeId) => {
+            const proto = BREATHING_PROTOCOLS[modeId];
+            return (
+              <TouchableOpacity
+                key={modeId}
+                style={[styles.mindfulnessQuickBtn, { borderColor: `${proto.color}66` }]}
+                onPress={() => {
+                  setBreathingMode(modeId);
+                  setBreathingModalVisible(true);
+                }}
+              >
+                <Ionicons name={proto.icon} size={14} color={proto.color} />
+                <Text style={[styles.mindfulnessQuickText, { color: proto.color }]}>
+                  {proto.shortLabel} {proto.cadenceLabel}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      </View>
+
+      <BreathingGuideModal
+        visible={breathingModalVisible}
+        initialMode={breathingMode}
+        onClose={() => setBreathingModalVisible(false)}
+      />
 
       {/* Shortcut CTA Buttons */}
       <View style={styles.ctaRow}>
@@ -1043,6 +1181,131 @@ const styles = StyleSheet.create({
   },
   fastingCtaText: {
     color: '#10B981',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  mindfulnessCard: {
+    backgroundColor: '#0F172A',
+    borderRadius: 16,
+    padding: 13,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    marginBottom: 14,
+    gap: 10,
+  },
+  mindfulnessTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  mindfulnessTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    flex: 1,
+  },
+  mindfulnessTitle: {
+    color: '#F8FAFC',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  mindfulnessSub: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  mindfulnessMoreBtn: {
+    backgroundColor: 'rgba(16, 185, 129, 0.14)',
+    borderWidth: 1,
+    borderColor: '#10B98166',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  mindfulnessMoreText: {
+    color: '#10B981',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  mindfulnessQuickRow: {
+    flexDirection: 'row',
+    gap: 7,
+  },
+  mindfulnessQuickBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    backgroundColor: '#020617',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+  },
+  mindfulnessQuickText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+  syncChipBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: '#10B98155',
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  syncChipText: {
+    color: COLORS.primary,
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  hrCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#0F172A',
+    borderRadius: 16,
+    padding: 13,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    marginBottom: 14,
+    gap: 10,
+  },
+  hrIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hrTitle: {
+    color: '#F8FAFC',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  hrSub: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  hrBtnPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.45)',
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  hrBtnText: {
+    color: '#FCA5A5',
     fontSize: 11,
     fontWeight: '800',
   },

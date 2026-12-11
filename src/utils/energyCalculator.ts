@@ -1,18 +1,187 @@
 import {
+  ActivityLevel,
+  CalorieGoalOptionId,
   ClassicSportType,
   DailyHealthMetrics,
   FoodEntry,
+  GoalType,
   UserProfile,
   WorkoutLogEntry,
 } from '../types';
 
+export const ACTIVITY_LEVEL_META: Record<
+  ActivityLevel,
+  {
+    multiplier: number;
+    label: string;
+    shortLabel: string;
+    description: string;
+  }
+> = {
+  sedentary: {
+    multiplier: 1.2,
+    label: 'Sedentario',
+    shortLabel: 'Sedentario (1.2x)',
+    description: 'Trabajo de oficina o estudio, poco movimiento diario',
+  },
+  light: {
+    multiplier: 1.375,
+    label: 'Ligero (1–3 días/sem)',
+    shortLabel: 'Ligero (1.375x)',
+    description: 'Caminatas suaves o entrenamiento ligero 1 a 3 veces por semana',
+  },
+  moderate: {
+    multiplier: 1.55,
+    label: 'Moderado (3–5 días/sem)',
+    shortLabel: 'Moderado (1.55x)',
+    description: 'Entrenamiento regular de fuerza o deporte 3 a 5 días por semana',
+  },
+  active: {
+    multiplier: 1.725,
+    label: 'Activo (6–7 días/sem)',
+    shortLabel: 'Activo (1.725x)',
+    description: 'Entrenamiento intenso casi todos los días',
+  },
+  athlete: {
+    multiplier: 1.9,
+    label: 'Atleta / Físico intenso',
+    shortLabel: 'Atleta (1.9x)',
+    description: 'Doble turno deportivo o trabajo físico exigente + entreno',
+  },
+};
+
+export interface CalorieGoalOptionMeta {
+  id: CalorieGoalOptionId;
+  category: GoalType;
+  title: string;
+  shortTitle: string;
+  badge: string;
+  pctDelta: number;
+  proteinPerKg: number;
+  weeklyRateDesc: string;
+  scienceNote: string;
+}
+
+export const CALORIE_GOAL_OPTIONS: Record<CalorieGoalOptionId, CalorieGoalOptionMeta> = {
+  loss_moderate: {
+    id: 'loss_moderate',
+    category: 'deficit',
+    title: 'Pérdida Sostenible (Moderada)',
+    shortTitle: 'Pérdida -15%',
+    badge: 'Recomendado • -15%',
+    pctDelta: -0.15,
+    proteinPerKg: 2.0,
+    weeklyRateDesc: '~0.5% de tu peso/sem • Preserva masa muscular (Helms et al.)',
+    scienceNote: 'Déficit moderado que minimiza adaptación metabólica y fatiga.',
+  },
+  loss_aggressive: {
+    id: 'loss_aggressive',
+    category: 'deficit',
+    title: 'Definición Acelerada (Intensa)',
+    shortTitle: 'Pérdida -25%',
+    badge: 'Mini-Cut • -25%',
+    pctDelta: -0.25,
+    proteinPerKg: 2.2,
+    weeklyRateDesc: '~0.8–1.0% de tu peso/sem • Déficit agresivo con alta proteína',
+    scienceNote: 'Para fases cortas (4–8 sem) con proteína alta para proteger músculo.',
+  },
+  maintenance: {
+    id: 'maintenance',
+    category: 'maintenance',
+    title: 'Mantenimiento Energético',
+    shortTitle: 'Mantenimiento',
+    badge: 'Equilibrio • 0%',
+    pctDelta: 0,
+    proteinPerKg: 1.8,
+    weeklyRateDesc: 'Estabilidad de peso y recomposición corporal progresiva',
+    scienceNote: 'Iguala ingesta y gasto estimado de mantenimiento diario.',
+  },
+  gain_lean: {
+    id: 'gain_lean',
+    category: 'surplus',
+    title: 'Volumen Limpio (Lean Bulk)',
+    shortTitle: 'Volumen +10%',
+    badge: 'Recomendado • +10%',
+    pctDelta: 0.1,
+    proteinPerKg: 1.8,
+    weeklyRateDesc: '~0.25% de tu peso/sem • Hipertrofia minimizando grasa (Garthe et al.)',
+    scienceNote: 'Superávit controlado ideal para ganar músculo evitando grasa extra.',
+  },
+  gain_aggressive: {
+    id: 'gain_aggressive',
+    category: 'surplus',
+    title: 'Volumen Fuerte (Hipercalórico)',
+    shortTitle: 'Volumen +18%',
+    badge: 'Alto Gasto • +18%',
+    pctDelta: 0.18,
+    proteinPerKg: 1.9,
+    weeklyRateDesc: '~0.5% de tu peso/sem • Para ectomorfos o alto volumen deportivo',
+    scienceNote: 'Superávit mayor recomendado si te cuesta subir o entrenas doble.',
+  },
+};
+
+export const CALORIE_GOAL_ORDER: CalorieGoalOptionId[] = [
+  'loss_moderate',
+  'loss_aggressive',
+  'maintenance',
+  'gain_lean',
+  'gain_aggressive',
+];
+
+export function resolveGoalOptionId(profile: Pick<UserProfile, 'goal' | 'goalOption'>): CalorieGoalOptionId {
+  if (profile.goalOption && CALORIE_GOAL_OPTIONS[profile.goalOption]) {
+    return profile.goalOption;
+  }
+  if (profile.goal === 'deficit') return 'loss_moderate';
+  if (profile.goal === 'surplus') return 'gain_lean';
+  return 'maintenance';
+}
+
 /**
- * Calcula la Tasa Metabólica Basal (TMB / BMR) usando la ecuación de Mifflin-St Jeor
+ * Calcula la Tasa Metabólica Basal (TMB / BMR):
+ * - Katch-McArdle si hay % de grasa corporal válido (4–60%)
+ * - Mifflin-St Jeor (1990) por defecto
  */
 export function calculateBMR(profile: UserProfile): number {
-  const base = 10 * profile.weightKg + 6.25 * profile.heightCm - 5 * profile.age;
+  const safeWeight = Math.max(30, profile.weightKg || 70);
+  const safeHeight = Math.max(120, profile.heightCm || 170);
+  const safeAge = Math.max(14, profile.age || 28);
+
+  if (
+    typeof profile.bodyFatPct === 'number' &&
+    profile.bodyFatPct >= 4 &&
+    profile.bodyFatPct <= 60
+  ) {
+    const leanMassKg = safeWeight * (1 - profile.bodyFatPct / 100);
+    return Math.round(370 + 21.6 * leanMassKg);
+  }
+
+  const base = 10 * safeWeight + 6.25 * safeHeight - 5 * safeAge;
   const bmr = profile.sex === 'male' ? base + 5 : base - 161;
   return Math.round(bmr);
+}
+
+/**
+ * Calorías de mantenimiento base (BMR x Factor de actividad PAL del cuestionario)
+ */
+export function calculateBaselineMaintenance(profile: UserProfile): number {
+  const bmr = calculateBMR(profile);
+  const meta = ACTIVITY_LEVEL_META[profile.activityLevel] || ACTIVITY_LEVEL_META.moderate;
+  return Math.round(bmr * meta.multiplier);
+}
+
+export function calculateGoalTargetCalories(
+  baselineMaintenance: number,
+  profile: Pick<UserProfile, 'goal' | 'goalOption' | 'sex'>
+): number {
+  const optionId = resolveGoalOptionId(profile);
+  const option = CALORIE_GOAL_OPTIONS[optionId];
+  const rawTarget = Math.round(baselineMaintenance * (1 + option.pctDelta));
+  if (option.category === 'deficit') {
+    const floor = profile.sex === 'male' ? 1400 : 1200;
+    return Math.max(floor, rawTarget);
+  }
+  return Math.max(1200, rawTarget);
 }
 
 /**
@@ -20,64 +189,69 @@ export function calculateBMR(profile: UserProfile): number {
  */
 export function calculateStepCalories(steps: number, weightKg: number): number {
   // ~0.04 kcal por paso para una persona de 75kg, escalado linealmente por peso
-  const factor = (weightKg / 75) * 0.042;
-  return Math.round(steps * factor);
+  const factor = (Math.max(30, weightKg) / 75) * 0.042;
+  return Math.round(Math.max(0, steps) * factor);
 }
 
 /**
- * Calcula el Gasto Energético Total Diario (TDEE) dinámico en tiempo real:
- * TMB + Gasto por Pasos (NEAT) + Entrenamientos del día
+ * Calcula el Gasto Energético Total Diario (TDEE) dinámico sin doble conteo:
+ * Combina el mantenimiento base del cuestionario con pasos/calorías activas y entrenamientos reales.
  */
 export function calculateDynamicTDEE(
   profile: UserProfile,
   steps: number,
-  workouts: WorkoutLogEntry[]
+  workouts: WorkoutLogEntry[],
+  activeCaloriesHC?: number
 ): {
   bmr: number;
+  baselineMaintenance: number;
   neatStepsCalories: number;
   workoutCalories: number;
+  bonusActiveBurn: number;
   totalBurned: number;
   dailyTargetCalories: number;
 } {
   const bmr = calculateBMR(profile);
-  // Base sedentaria mínima de digestión/postura (15% del BMR)
-  const baseThermicAndPostural = Math.round(bmr * 0.15);
-  const neatStepsCalories = calculateStepCalories(steps, profile.weightKg);
+  const baselineMaintenance = calculateBaselineMaintenance(profile);
+  const stepCalories =
+    typeof activeCaloriesHC === 'number' && activeCaloriesHC > 0
+      ? Math.round(activeCaloriesHC)
+      : calculateStepCalories(steps, profile.weightKg);
   const workoutCalories = workouts.reduce((acc, w) => acc + w.caloriesBurned, 0);
 
-  const totalBurned = bmr + baseThermicAndPostural + neatStepsCalories + workoutCalories;
-
-  let adjustment = profile.targetDeficitOrSurplus;
-  if (profile.goal === 'deficit' && adjustment > 0) adjustment = -adjustment;
-  if (profile.goal === 'maintenance') adjustment = 0;
-  if (profile.goal === 'surplus' && adjustment < 0) adjustment = Math.abs(adjustment);
-
-  const dailyTargetCalories = Math.max(1200, totalBurned + adjustment);
+  const rawTrackedBurn = Math.round(bmr * 1.15) + stepCalories + workoutCalories;
+  const totalBurned = Math.max(baselineMaintenance, rawTrackedBurn);
+  const bonusActiveBurn = Math.max(0, rawTrackedBurn - baselineMaintenance);
+  const baseGoalCalories = calculateGoalTargetCalories(baselineMaintenance, profile);
+  const dailyTargetCalories = baseGoalCalories + bonusActiveBurn;
 
   return {
     bmr,
-    neatStepsCalories: neatStepsCalories + baseThermicAndPostural,
+    baselineMaintenance,
+    neatStepsCalories: stepCalories,
     workoutCalories,
+    bonusActiveBurn,
     totalBurned,
     dailyTargetCalories,
   };
 }
 
 /**
- * Calcula los objetivos diarios de macronutrientes según peso y meta calórica
+ * Calcula los objetivos diarios de macronutrientes según peso, opción calórica y meta
  */
 export function calculateMacroTargets(profile: UserProfile, targetCalories: number) {
-  // Proteína alta para preservar/ganar masa muscular (2.0g por kg en déficit, 1.8g en mantenimiento/volumen)
-  const proteinPerKg = profile.goal === 'deficit' ? 2.1 : 1.9;
-  const proteinG = Math.round(profile.weightKg * proteinPerKg);
+  const optionId = resolveGoalOptionId(profile);
+  const option = CALORIE_GOAL_OPTIONS[optionId];
+  const proteinPerKg = option.proteinPerKg;
+  const proteinG = Math.round(Math.max(30, profile.weightKg) * proteinPerKg);
   const proteinCalories = proteinG * 4;
 
-  // Grasas saludables: ~0.9g por kg
-  const fatG = Math.round(profile.weightKg * 0.9);
+  // Grasas saludables: ~0.85g por kg
+  const fatG = Math.round(Math.max(30, profile.weightKg) * 0.85);
   const fatCalories = fatG * 9;
 
   // El resto en carbohidratos para energía en entrenamientos/fútbol/running
-  const remainingCalories = Math.max(200, targetCalories - proteinCalories - fatCalories);
+  const remainingCalories = Math.max(150, targetCalories - proteinCalories - fatCalories);
   const carbsG = Math.round(remainingCalories / 4);
 
   return {
@@ -181,7 +355,12 @@ export function buildPeriodAnalytics(
     const carbsG = dayFoods.reduce((sum, f) => sum + f.carbsG, 0);
     const fatG = dayFoods.reduce((sum, f) => sum + f.fatG, 0);
 
-    const tdee = calculateDynamicTDEE(profile, metrics.steps, dayWorkouts);
+    const tdee = calculateDynamicTDEE(
+      profile,
+      metrics.steps,
+      dayWorkouts,
+      metrics.activeCaloriesHealthConnect
+    );
     const burned = tdee.totalBurned;
     const netBalance = consumed - burned;
     const workoutMinutes = dayWorkouts.reduce((sum, w) => sum + w.durationMinutes, 0);

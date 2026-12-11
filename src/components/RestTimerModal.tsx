@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Modal,
   StyleSheet,
@@ -9,6 +9,8 @@ import {
 import Svg, { Circle } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
 import { NativeAdCard } from './NativeAdCard';
+import { BreathingPacerInline } from './BreathingGuideModal';
+import { useFitness } from '../context/FitnessContext';
 import { COLORS, HIT_SLOP } from '../theme/tokens';
 
 interface RestTimerModalProps {
@@ -41,6 +43,9 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
   onMinimize,
   onSkipOrFinish,
 }) => {
+  const { mindfulnessSettings } = useFitness();
+  const [breathingActive, setBreathingActive] = useState(true);
+
   const isFinished = remainingSec === 0;
   const size = 200;
   const strokeWidth = 12;
@@ -141,6 +146,46 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
               <Text style={styles.finishedAlert}>
                 ¡Descanso completado! A darle a la siguiente serie
               </Text>
+            </View>
+          )}
+
+          {/* Breathing Recovery Toggle & Inline Guide (4-6) */}
+          {!isFinished && (
+            <View style={styles.breathingBlock}>
+              <TouchableOpacity
+                style={[
+                  styles.breathingToggleChip,
+                  breathingActive && styles.breathingToggleChipActive,
+                ]}
+                onPress={() => setBreathingActive((b) => !b)}
+                hitSlop={HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel="Activar o desactivar respiración de recuperación 4-6"
+              >
+                <Ionicons
+                  name="leaf-outline"
+                  size={14}
+                  color={breathingActive ? COLORS.info : COLORS.textMuted}
+                />
+                <Text
+                  style={[
+                    styles.breathingToggleText,
+                    breathingActive && { color: COLORS.info },
+                  ]}
+                >
+                  {breathingActive
+                    ? 'Respiración 4-6 activa (Bajar pulsaciones)'
+                    : 'Activar respiración guiada 4-6'}
+                </Text>
+              </TouchableOpacity>
+
+              {breathingActive && (
+                <BreathingPacerInline
+                  active={visible && breathingActive && !isFinished}
+                  mode="recovery"
+                  hapticsEnabled={mindfulnessSettings.hapticsEnabled}
+                />
+              )}
             </View>
           )}
 
@@ -328,6 +373,31 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     textAlign: 'center',
+  },
+  breathingBlock: {
+    marginTop: 10,
+  },
+  breathingToggleChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    alignSelf: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+    backgroundColor: '#020617',
+    borderWidth: 1,
+    borderColor: '#1E293B',
+  },
+  breathingToggleChipActive: {
+    borderColor: '#38BDF866',
+    backgroundColor: 'rgba(56, 189, 248, 0.12)',
+  },
+  breathingToggleText: {
+    color: '#94A3B8',
+    fontSize: 11,
+    fontWeight: '700',
   },
   adjustRow: {
     flexDirection: 'row',

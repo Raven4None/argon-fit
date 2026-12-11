@@ -400,16 +400,7 @@ export async function analyzeFoodByPhoto(
     return analyzeFoodByText(hintText, geminiApiKey);
   }
 
-  return [
-    {
-      name: 'Plato Proteico Balanceado (Foto IA)',
-      portionDesc: 'Porción estándar en plato (~420g)',
-      calories: 510,
-      proteinG: 38,
-      carbsG: 46,
-      fatG: 17,
-    },
-  ];
+  throw new Error('MISSING_GEMINI_KEY');
 }
 
 /**

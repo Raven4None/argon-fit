@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Image,
   KeyboardAvoidingView,
@@ -32,7 +32,16 @@ import {
 } from '../data/exercises';
 import { estimateSportCalories } from '../utils/energyCalculator';
 import { RestTimerModal } from '../components/RestTimerModal';
+import { HeartRateMonitorModal } from '../components/HeartRateMonitorModal';
 import { NativeAdCard } from '../components/NativeAdCard';
+import {
+  cancelScheduledNotification,
+  scheduleRestCompleteNotification,
+} from '../services/notificationService';
+import {
+  assessRecoveryAndStress,
+  triggerBreathingHaptic,
+} from '../utils/mindfulnessProtocols';
 import { COLORS, HIT_SLOP } from '../theme/tokens';
 
 interface SetDraft {
@@ -52,7 +61,23 @@ function parseDefaultReps(defaultReps: string): number {
 }
 
 export const WorkoutsScreen: React.FC = () => {
-  const { profile, todayWorkouts, addWorkoutEntry, removeWorkoutEntry } = useFitness();
+  const {
+    profile,
+    todayWorkouts,
+    todayMetrics,
+    todayFoods,
+    todayMindfulnessMinutes,
+    mindfulnessSettings,
+    liveBleBpm,
+    addWorkoutEntry,
+    removeWorkoutEntry,
+  } = useFitness();
+
+  const readiness = assessRecoveryAndStress(
+    todayMetrics,
+    todayFoods,
+    todayMindfulnessMinutes
+  );
 
   const [section, setSection] = useState<'routines' | 'videos' | 'sports'>('routines');
 
@@ -70,24 +95,56 @@ export const WorkoutsScreen: React.FC = () => {
   const [animateFrames, setAnimateFrames] = useState<boolean>(false);
   const [frameIndex, setFrameIndex] = useState<0 | 1>(0);
 
-  // Temporizador de descanso Pro (Modal + Banner minimizado)
+  // Temporizador de descanso Pro (Modal + Banner minimizado + Notificación local)
   const [restTimerSec, setRestTimerSec] = useState<number>(0);
   const [restTimerTotalSec, setRestTimerTotalSec] = useState<number>(60);
   const [restModalVisible, setRestModalVisible] = useState<boolean>(false);
+  const [hrModalVisible, setHrModalVisible] = useState<boolean>(false);
   const [restContext, setRestContext] = useState<{
     exerciseName: string;
     lastSetSummary: string;
   }>({ exerciseName: '', lastSetSummary: '' });
+  const restNotifIdRef = useRef<string | null>(null);
 
   // Estado de Deportes Clásicos (Fútbol, Correr, Natación, Caminar)
   const [selectedSport, setSelectedSport] = useState<ClassicSportType>('soccer');
   const [sportDuration, setSportDuration] = useState('60');
   const [sportIntensity, setSportIntensity] = useState<'low' | 'moderate' | 'high'>('high');
-  const [sportHeartRate, setSportHeartRate] = useState('152');
+  const [sportHeartRate, setSportHeartRate] = useState('');
   const [soccerFormat, setSoccerFormat] = useState<'5v5' | '7v7' | '8v8' | '11v11'>('7v7');
   const [runDistanceKm, setRunDistanceKm] = useState('5.0');
   const [swimLaps, setSwimLaps] = useState('40');
   const [poolLength, setPoolLength] = useState<25 | 50>(25);
+
+  const clearRestNotification = () => {
+    if (restNotifIdRef.current) {
+      const idToCancel = restNotifIdRef.current;
+      restNotifIdRef.current = null;
+      void cancelScheduledNotification(idToCancel);
+    }
+  };
+
+  const rescheduleRestNotification = (seconds: number, exerciseName: string) => {
+    void (async () => {
+      if (restNotifIdRef.current) {
+        const oldId = restNotifIdRef.current;
+        restNotifIdRef.current = null;
+        await cancelScheduledNotification(oldId);
+      }
+      if (seconds > 0) {
+        restNotifIdRef.current = await scheduleRestCompleteNotification(
+          seconds,
+          exerciseName || 'tu ejercicio'
+        );
+      }
+    })();
+  };
+
+  useEffect(() => {
+    return () => {
+      clearRestNotification();
+    };
+  }, []);
 
   useEffect(() => {
     if (restTimerSec <= 0) return;
@@ -95,13 +152,15 @@ export const WorkoutsScreen: React.FC = () => {
       setRestTimerSec((s) => {
         if (s === 1) {
           Vibration.vibrate(400);
+          triggerBreathingHaptic('complete', mindfulnessSettings.hapticsEnabled);
+          clearRestNotification();
           return 0;
         }
         return Math.max(0, s - 1);
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [restTimerSec]);
+  }, [restTimerSec, mindfulnessSettings.hapticsEnabled]);
 
   useEffect(() => {
     if (!animateFrames) return;
@@ -191,6 +250,7 @@ export const WorkoutsScreen: React.FC = () => {
     setRestTimerTotalSec(ex.restSeconds);
     setRestTimerSec(ex.restSeconds);
     setRestModalVisible(true);
+    rescheduleRestNotification(ex.restSeconds, ex.name);
   };
 
   const handleRemoveLastSet = (exId: string) => {
@@ -242,6 +302,7 @@ export const WorkoutsScreen: React.FC = () => {
     setDraftInputsMap({});
     setRestTimerSec(0);
     setRestModalVisible(false);
+    clearRestNotification();
   };
 
   const handleLogVideoRoutine = (vidRoutine: FeaturedVideoRoutine) => {
@@ -257,7 +318,8 @@ export const WorkoutsScreen: React.FC = () => {
   };
 
   const durationNum = Math.max(5, parseInt(sportDuration || '30', 10) || 30);
-  const hrNum = parseInt(sportHeartRate || '0', 10) || undefined;
+  const typedHrNum = parseInt(sportHeartRate || '0', 10) || undefined;
+  const hrNum = typedHrNum ?? liveBleBpm ?? todayMetrics.avgHeartRate ?? undefined;
   const estimatedSportKcal = estimateSportCalories({
     sportType: selectedSport,
     durationMinutes: durationNum,
@@ -306,10 +368,24 @@ export const WorkoutsScreen: React.FC = () => {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.pageTitle}>Entrenamientos, Videos y Deportes</Text>
-      <Text style={styles.pageSubtitle}>
-        Fotos reales (sin IA), videos demostrativos de YouTube, canales top y deportes clásicos
-      </Text>
+        <View style={styles.workoutHeaderRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.pageTitle}>Entrenamientos, Videos y Deportes</Text>
+            <Text style={styles.pageSubtitle}>
+              Fotos reales (sin IA), videos demostrativos de YouTube, canales top y deportes clásicos
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.bleHeaderBtn}
+            onPress={() => setHrModalVisible(true)}
+            hitSlop={HIT_SLOP}
+          >
+            <Ionicons name="heart" size={14} color={COLORS.danger} />
+            <Text style={styles.bleHeaderBtnText}>
+              {liveBleBpm !== null ? `${liveBleBpm} bpm` : 'Pulso BLE'}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
       {/* Selector Principal de 3 Pestañas: Rutinas | Videos/Canales YouTube | Deportes Clásicos */}
       <View style={styles.topSwitch}>
@@ -374,6 +450,20 @@ export const WorkoutsScreen: React.FC = () => {
       {/* SECCIÓN 1: RECOMENDADOR DE RUTINAS POR TIEMPO, EQUIPAMIENTO Y GRUPO MUSCULAR */}
       {section === 'routines' && (
         <>
+          {readiness.shouldEaseTraining && (
+            <View style={styles.recoveryNoticeBanner}>
+              <Ionicons name="leaf-outline" size={18} color={COLORS.warning} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.recoveryNoticeTitle}>
+                  {readiness.recommendationTitle}
+                </Text>
+                <Text style={styles.recoveryNoticeSub}>
+                  {readiness.recommendationBody}
+                </Text>
+              </View>
+            </View>
+          )}
+
           <View style={styles.card}>
             {/* 1. Tiempo Disponible */}
             <Text style={styles.filterLabel}>1. ¿Cuánto tiempo tienes hoy?</Text>
@@ -500,7 +590,10 @@ export const WorkoutsScreen: React.FC = () => {
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.skipTimerBtn}
-                onPress={() => setRestTimerSec(0)}
+                onPress={() => {
+                  setRestTimerSec(0);
+                  clearRestNotification();
+                }}
               >
                 <Text style={styles.skipTimerText}>Saltar</Text>
               </TouchableOpacity>
@@ -1270,18 +1363,27 @@ export const WorkoutsScreen: React.FC = () => {
       exerciseName={restContext.exerciseName}
       lastSetSummary={restContext.lastSetSummary}
       onAdjustSeconds={(delta) => {
-        setRestTimerSec((s) => Math.max(0, s + delta));
+        const nextSec = Math.max(0, restTimerSec + delta);
+        setRestTimerSec(nextSec);
         setRestTimerTotalSec((t) => Math.max(15, t + delta));
+        rescheduleRestNotification(nextSec, restContext.exerciseName);
       }}
       onSelectPreset={(sec) => {
         setRestTimerTotalSec(sec);
         setRestTimerSec(sec);
+        rescheduleRestNotification(sec, restContext.exerciseName);
       }}
       onMinimize={() => setRestModalVisible(false)}
       onSkipOrFinish={() => {
         setRestTimerSec(0);
         setRestModalVisible(false);
+        clearRestNotification();
       }}
+    />
+
+    <HeartRateMonitorModal
+      visible={hrModalVisible}
+      onClose={() => setHrModalVisible(false)}
     />
     </KeyboardAvoidingView>
   );
@@ -2060,6 +2162,28 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
   },
+  recoveryNoticeBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    borderWidth: 1,
+    borderColor: '#F59E0B66',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
+    gap: 10,
+  },
+  recoveryNoticeTitle: {
+    color: '#FBBF24',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  recoveryNoticeSub: {
+    color: '#E2E8F0',
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 2,
+  },
   routineProgressStrip: {
     flexDirection: 'row',
     backgroundColor: '#020617',
@@ -2219,6 +2343,28 @@ const styles = StyleSheet.create({
   logSetPrimaryText: {
     color: '#020617',
     fontSize: 12,
+    fontWeight: '800',
+  },
+  workoutHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  bleHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.45)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    marginTop: 2,
+  },
+  bleHeaderBtnText: {
+    color: '#FCA5A5',
+    fontSize: 11.5,
     fontWeight: '800',
   },
 });

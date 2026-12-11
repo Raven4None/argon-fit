@@ -10,42 +10,6 @@ interface NativeAdCardProps {
   compact?: boolean;
 }
 
-interface AdFallbackCopy {
-  badge: string;
-  title: string;
-  body: string;
-  cta: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  accentColor: string;
-}
-
-const FALLBACK_COPY: Record<AdPlacement, AdFallbackCopy> = {
-  rest_timer: {
-    badge: 'PATROCINADO • ADMOB NATIVE',
-    title: 'Hidratación Isotónica & Magnesio',
-    body: 'Recupera electrolitos entre series intensas sin azúcares añadidos.',
-    cta: 'Ver fórmula',
-    icon: 'water-outline',
-    accentColor: '#38BDF8',
-  },
-  fasting_complete: {
-    badge: 'PATROCINADO • ADMOB NATIVE',
-    title: 'Electrolitos Cero Calorías para Ayuno',
-    body: 'Sodio, potasio y magnesio puros ideales para romper o sostener tu ayuno.',
-    cta: 'Explorar',
-    icon: 'flash-outline',
-    accentColor: '#10B981',
-  },
-  feed: {
-    badge: 'PATROCINADO • ADMOB NATIVE',
-    title: 'Mancuernas Ajustables & Bandas Pro',
-    body: 'Equipa tu espacio en casa con material compacto de alto rendimiento.',
-    cta: 'Ver oferta',
-    icon: 'barbell-outline',
-    accentColor: '#F59E0B',
-  },
-};
-
 interface LoadedAdMobModule {
   BannerAd: React.ComponentType<{ unitId: string; size: string }>;
   BannerAdSize: { ANCHORED_ADAPTIVE_BANNER: string; BANNER: string };
@@ -102,42 +66,7 @@ export const NativeAdCard: React.FC<NativeAdCardProps> = ({ placement, compact =
     );
   }
 
-  const copy = FALLBACK_COPY[placement];
-
-  return (
-    <View style={[styles.card, compact && styles.cardCompact]}>
-      <View style={styles.headerRow}>
-        <Text style={styles.sponsoredTag}>{copy.badge}</Text>
-        <TouchableOpacity
-          onPress={() => setDismissed(true)}
-          hitSlop={HIT_SLOP}
-          accessibilityRole="button"
-          accessibilityLabel="Ocultar anuncio"
-        >
-          <Ionicons name="close" size={15} color={COLORS.textMuted} />
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.bodyRow}>
-        <View style={[styles.iconBox, { backgroundColor: `${copy.accentColor}1F` }]}>
-          <Ionicons name={copy.icon} size={compact ? 18 : 20} color={copy.accentColor} />
-        </View>
-
-        <View style={styles.textCol}>
-          <Text style={styles.title} numberOfLines={1}>
-            {copy.title}
-          </Text>
-          <Text style={styles.body} numberOfLines={compact ? 2 : 3}>
-            {copy.body}
-          </Text>
-        </View>
-
-        <View style={[styles.ctaPill, { borderColor: `${copy.accentColor}55` }]}>
-          <Text style={[styles.ctaText, { color: copy.accentColor }]}>{copy.cta}</Text>
-        </View>
-      </View>
-    </View>
-  );
+  return null;
 };
 
 const styles = StyleSheet.create({
