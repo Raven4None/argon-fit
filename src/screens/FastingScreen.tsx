@@ -74,6 +74,9 @@ export const FastingScreen: React.FC = () => {
   const extraMs = Math.max(0, elapsedMs - targetMs);
   const goalReached = activeSession ? elapsedMs >= targetMs : false;
   const progressRatio = activeSession ? Math.min(1, elapsedMs / Math.max(1, targetMs)) : 0;
+  const isInCravingWindow = Boolean(
+    activeSession && elapsedHours >= 10 && elapsedHours < 14 && !goalReached
+  );
 
   const metabolic = getMetabolicStage(elapsedHours);
 
@@ -328,6 +331,28 @@ export const FastingScreen: React.FC = () => {
               </Text>
             )}
 
+            {isInCravingWindow && (
+              <View style={styles.cravingWindowBanner}>
+                <Ionicons name="flame-outline" size={18} color={COLORS.warning} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.cravingWindowTitle}>
+                    Franja crítica de hambre (10h–14h)
+                  </Text>
+                  <Text style={styles.cravingWindowSub}>
+                    Estás en transición metabólica. 2 min de respiración 4-4-4-4 ayudan a
+                    pasar el pico de grelina.
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={styles.cravingWindowBtn}
+                  onPress={() => setCravingModalVisible(true)}
+                  hitSlop={HIT_SLOP}
+                >
+                  <Text style={styles.cravingWindowBtnText}>SOS Respirar 2m</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
             <TouchableOpacity style={styles.endFastBtn} onPress={handleEnd}>
               <Ionicons name="stop-circle-outline" size={20} color="#F8FAFC" />
               <Text style={styles.endFastBtnText}>Finalizar Ayuno</Text>
@@ -395,7 +420,12 @@ export const FastingScreen: React.FC = () => {
       </View>
 
       {/* SOS Antojo (Mindfulness 4-4-4-4) + Notificación de Meta */}
-      <View style={styles.sosCard}>
+      <View
+        style={[
+          styles.sosCard,
+          isInCravingWindow && styles.sosCardCravingActive,
+        ]}
+      >
         <View style={styles.sosTopRow}>
           <View style={styles.sosIconBox}>
             <Ionicons name="leaf-outline" size={20} color={COLORS.primary} />
@@ -458,6 +488,54 @@ export const FastingScreen: React.FC = () => {
               ]}
             >
               {mindfulnessSettings.fastingMilestoneNotifEnabled ? 'Activo' : 'Off'}
+            </Text>
+          </View>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.notifToggleRow}
+          onPress={() =>
+            void updateMindfulnessSettings({
+              fastingCravingNotifEnabled: !(
+                mindfulnessSettings.fastingCravingNotifEnabled ?? true
+              ),
+            })
+          }
+          accessibilityRole="switch"
+          accessibilityState={{
+            checked: mindfulnessSettings.fastingCravingNotifEnabled ?? true,
+          }}
+        >
+          <Ionicons
+            name="leaf-outline"
+            size={16}
+            color={
+              (mindfulnessSettings.fastingCravingNotifEnabled ?? true)
+                ? COLORS.warning
+                : COLORS.textMuted
+            }
+          />
+          <Text style={styles.notifToggleText}>
+            Aviso preventivo a las 12h (pico de hambre)
+          </Text>
+          <View
+            style={[
+              styles.notifPill,
+              (mindfulnessSettings.fastingCravingNotifEnabled ?? true) &&
+                styles.notifPillActive,
+            ]}
+          >
+            <Text
+              style={[
+                styles.notifPillText,
+                (mindfulnessSettings.fastingCravingNotifEnabled ?? true) && {
+                  color: COLORS.textOnAccent,
+                },
+              ]}
+            >
+              {(mindfulnessSettings.fastingCravingNotifEnabled ?? true)
+                ? 'Activo'
+                : 'Off'}
             </Text>
           </View>
         </TouchableOpacity>
@@ -1044,6 +1122,44 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#10B98144',
     marginBottom: 14,
+  },
+  sosCardCravingActive: {
+    borderColor: '#F59E0B',
+    backgroundColor: 'rgba(245, 158, 11, 0.08)',
+  },
+  cravingWindowBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    width: '100%',
+    backgroundColor: 'rgba(245, 158, 11, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.55)',
+    borderRadius: 14,
+    padding: 11,
+    marginTop: 12,
+  },
+  cravingWindowTitle: {
+    color: '#FBBF24',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  cravingWindowSub: {
+    color: '#E2E8F0',
+    fontSize: 11,
+    lineHeight: 15,
+    marginTop: 2,
+  },
+  cravingWindowBtn: {
+    backgroundColor: '#F59E0B',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  cravingWindowBtnText: {
+    color: '#020617',
+    fontSize: 11,
+    fontWeight: '800',
   },
   sosTopRow: {
     flexDirection: 'row',

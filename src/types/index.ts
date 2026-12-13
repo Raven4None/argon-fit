@@ -224,6 +224,8 @@ export type BreathingModeId =
 
 export type BreathingPhaseKind = 'inhale' | 'hold' | 'exhale' | 'pause';
 
+export type MindfulnessMoodTag = 'calm' | 'focused' | 'anxious' | 'tired' | 'energized';
+
 export interface MindfulnessSessionEntry {
   id: string;
   date: string; // YYYY-MM-DD
@@ -232,6 +234,12 @@ export interface MindfulnessSessionEntry {
   modeLabel: string;
   durationSeconds: number;
   cyclesCompleted: number;
+  startBpm?: number;
+  endBpm?: number;
+  bpmDelta?: number;
+  stressBefore?: 1 | 2 | 3 | 4 | 5;
+  stressAfter?: 1 | 2 | 3 | 4 | 5;
+  moodTag?: MindfulnessMoodTag;
 }
 
 export interface MindfulnessSettings {
@@ -240,4 +248,5 @@ export interface MindfulnessSettings {
   preSleepReminderHour: number;
   preSleepReminderMinute: number;
   fastingMilestoneNotifEnabled: boolean;
+  fastingCravingNotifEnabled?: boolean;
 }

@@ -15,6 +15,7 @@ import {
   BREATHING_MODE_ORDER,
   BREATHING_PROTOCOLS,
   buildMindfulEatingStats,
+  MINDFULNESS_MOOD_META,
   triggerBreathingHaptic,
 } from '../utils/mindfulnessProtocols';
 import { BreathingGuideModal } from '../components/BreathingGuideModal';
@@ -416,6 +417,14 @@ export const MindfulnessScreen: React.FC = () => {
         ) : (
           mindfulnessSessions.slice(0, 8).map((session) => {
             const proto = BREATHING_PROTOCOLS[session.mode];
+            const moodMeta = session.moodTag
+              ? MINDFULNESS_MOOD_META[session.moodTag]
+              : undefined;
+            const hasExtraMeta =
+              session.bpmDelta !== undefined ||
+              (session.stressBefore !== undefined && session.stressAfter !== undefined) ||
+              moodMeta !== undefined;
+
             return (
               <View key={session.id} style={styles.historyRow}>
                 <View style={styles.historyLeft}>
@@ -429,6 +438,49 @@ export const MindfulnessScreen: React.FC = () => {
                     <Text style={styles.historySub}>
                       {session.date} • {session.timestamp} • {session.cyclesCompleted} ciclos
                     </Text>
+                    {hasExtraMeta && (
+                      <View style={styles.historyMetaBadgesRow}>
+                        {session.bpmDelta !== undefined &&
+                          session.startBpm !== undefined &&
+                          session.endBpm !== undefined && (
+                            <View style={styles.historyMetaBadge}>
+                              <Ionicons name="heart" size={11} color={COLORS.danger} />
+                              <Text style={styles.historyMetaBadgeText}>
+                                {session.startBpm}→{session.endBpm} bpm (
+                                {session.bpmDelta > 0
+                                  ? `+${session.bpmDelta}`
+                                  : session.bpmDelta}
+                                )
+                              </Text>
+                            </View>
+                          )}
+                        {session.stressBefore !== undefined &&
+                          session.stressAfter !== undefined && (
+                            <View style={styles.historyMetaBadge}>
+                              <Text style={styles.historyMetaBadgeText}>
+                                Estrés {session.stressBefore}→{session.stressAfter}
+                              </Text>
+                            </View>
+                          )}
+                        {moodMeta && (
+                          <View
+                            style={[
+                              styles.historyMetaBadge,
+                              { borderColor: `${moodMeta.color}66` },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.historyMetaBadgeText,
+                                { color: moodMeta.color },
+                              ]}
+                            >
+                              {moodMeta.label}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                    )}
                   </View>
                 </View>
                 <Text style={[styles.historyDur, { color: proto?.color ?? COLORS.primary }]}>
@@ -683,6 +735,28 @@ const styles = StyleSheet.create({
   historyTextWrap: { flex: 1 },
   historyTitle: { fontSize: 13, fontWeight: '600', color: COLORS.textPrimary },
   historySub: { fontSize: 11, color: COLORS.textMuted, marginTop: 2 },
+  historyMetaBadgesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 5,
+    marginTop: 5,
+  },
+  historyMetaBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.bgPrimary,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  historyMetaBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.textSecondary,
+  },
   historyDur: { fontSize: 13, fontWeight: '800', marginLeft: 8 },
 
   disclaimerText: {

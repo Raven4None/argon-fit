@@ -6,6 +6,8 @@ import {
   DailyHealthMetrics,
   FoodEntry,
   HungerReason,
+  MindfulnessMoodTag,
+  MindfulnessSessionEntry,
 } from '../types';
 import { COLORS } from '../theme/tokens';
 
@@ -325,6 +327,128 @@ export function assessRecoveryAndStress(
     shouldEaseTraining: false,
     sleepHoursUsed: sleepHours,
     restingHrUsed: restingHr,
+  };
+}
+
+export const MINDFULNESS_MOOD_META: Record<
+  MindfulnessMoodTag,
+  {
+    label: string;
+    color: string;
+    icon: keyof typeof Ionicons.glyphMap;
+  }
+> = {
+  calm: {
+    label: 'Calma',
+    color: COLORS.primary,
+    icon: 'leaf-outline',
+  },
+  focused: {
+    label: 'Enfocado',
+    color: COLORS.info,
+    icon: 'eye-outline',
+  },
+  anxious: {
+    label: 'Ansioso',
+    color: COLORS.warning,
+    icon: 'pulse-outline',
+  },
+  tired: {
+    label: 'Cansado',
+    color: COLORS.purple,
+    icon: 'moon-outline',
+  },
+  energized: {
+    label: 'Con energía',
+    color: COLORS.indigo,
+    icon: 'flash-outline',
+  },
+};
+
+export const MINDFULNESS_MOOD_ORDER: MindfulnessMoodTag[] = [
+  'calm',
+  'focused',
+  'anxious',
+  'tired',
+  'energized',
+];
+
+export interface MindfulnessImpactStats {
+  sessionsWithBpmCount: number;
+  avgBpmDelta: number | null;
+  sessionsWithStressCount: number;
+  avgStressBefore: number | null;
+  avgStressAfter: number | null;
+  avgStressReduction: number | null;
+  topMoodTag: MindfulnessMoodTag | null;
+}
+
+/**
+ * Resume el impacto real de las sesiones de respiración sobre pulso BLE y nivel de estrés.
+ */
+export function buildMindfulnessImpactStats(
+  sessions: MindfulnessSessionEntry[]
+): MindfulnessImpactStats {
+  const bpmSessions = sessions.filter(
+    (s) => typeof s.bpmDelta === 'number' && !Number.isNaN(s.bpmDelta)
+  );
+  const avgBpmDelta =
+    bpmSessions.length > 0
+      ? Math.round(
+          bpmSessions.reduce((sum, s) => sum + (s.bpmDelta || 0), 0) / bpmSessions.length
+        )
+      : null;
+
+  const stressPairs = sessions.filter(
+    (s) => typeof s.stressBefore === 'number' && typeof s.stressAfter === 'number'
+  );
+  const avgStressBefore =
+    stressPairs.length > 0
+      ? Number(
+          (
+            stressPairs.reduce((sum, s) => sum + (s.stressBefore || 0), 0) /
+            stressPairs.length
+          ).toFixed(1)
+        )
+      : null;
+  const avgStressAfter =
+    stressPairs.length > 0
+      ? Number(
+          (
+            stressPairs.reduce((sum, s) => sum + (s.stressAfter || 0), 0) /
+            stressPairs.length
+          ).toFixed(1)
+        )
+      : null;
+  const avgStressReduction =
+    avgStressBefore !== null && avgStressAfter !== null
+      ? Number((avgStressBefore - avgStressAfter).toFixed(1))
+      : null;
+
+  const moodCounts: Partial<Record<MindfulnessMoodTag, number>> = {};
+  for (const s of sessions) {
+    if (s.moodTag) {
+      moodCounts[s.moodTag] = (moodCounts[s.moodTag] || 0) + 1;
+    }
+  }
+  let topMoodTag: MindfulnessMoodTag | null = null;
+  let topCount = 0;
+  for (const tag of MINDFULNESS_MOOD_ORDER) {
+    const count = moodCounts[tag] || 0;
+    if (count > topCount) {
+      topCount = count;
+      topMoodTag = tag;
+    }
+  }
+
+  return {
+    sessionsWithBpmCount: bpmSessions.length,
+    avgBpmDelta,
+    sessionsWithStressCount: stressPairs.length,
+    avgStressBefore,
+    avgStressAfter,
+    avgStressReduction,
+    topMoodTag,
   };
 }
 

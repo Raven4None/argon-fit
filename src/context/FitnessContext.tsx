@@ -46,6 +46,7 @@ import { disconnectHeartRateWatch } from '../services/bleHeartRateService';
 import {
   cancelScheduledNotification,
   scheduleDailyPreSleepReminder,
+  scheduleFastingCravingWindowNotification,
   scheduleFastingGoalNotification,
 } from '../services/notificationService';
 
@@ -106,6 +107,7 @@ const DEFAULT_MINDFULNESS_SETTINGS: MindfulnessSettings = {
   preSleepReminderHour: 22,
   preSleepReminderMinute: 30,
   fastingMilestoneNotifEnabled: true,
+  fastingCravingNotifEnabled: true,
 };
 
 function buildEmptyFastingState(): FastingState {
@@ -167,6 +169,10 @@ interface FitnessContextValue {
   endFasting: () => FastingSession | null;
   addMindfulnessSession: (
     session: Omit<MindfulnessSessionEntry, 'id' | 'date' | 'timestamp'>
+  ) => string;
+  updateMindfulnessSession: (
+    id: string,
+    partial: Partial<MindfulnessSessionEntry>
   ) => void;
   updateMindfulnessSettings: (partial: Partial<MindfulnessSettings>) => Promise<void>;
   disconnectHealthConnect: (deleteSyncedWorkouts: boolean) => void;
@@ -196,6 +202,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [bleConnectedDeviceName, setBleConnectedDeviceName] = useState<string | null>(null);
 
   const fastingNotifIdRef = useRef<string | null>(null);
+  const fastingCravingNotifIdRef = useRef<string | null>(null);
   const preSleepNotifIdRef = useRef<string | null>(null);
   const lastSavedBleTsRef = useRef<number>(0);
 
@@ -291,6 +298,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
           );
           if (parsed.notificationIds) {
             fastingNotifIdRef.current = parsed.notificationIds.fasting || null;
+            fastingCravingNotifIdRef.current = parsed.notificationIds.fastingCraving || null;
             preSleepNotifIdRef.current = parsed.notificationIds.preSleep || null;
           }
         } else {
@@ -306,6 +314,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
           setMindfulnessSessions([]);
           setMindfulnessSettings(DEFAULT_MINDFULNESS_SETTINGS);
           fastingNotifIdRef.current = null;
+          fastingCravingNotifIdRef.current = null;
           preSleepNotifIdRef.current = null;
         }
       } catch {
@@ -348,6 +357,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         mindfulnessSettings,
         notificationIds: {
           fasting: fastingNotifIdRef.current,
+          fastingCraving: fastingCravingNotifIdRef.current,
           preSleep: preSleepNotifIdRef.current,
         },
       })
@@ -706,6 +716,16 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
           targetHours,
           startedAt
         );
+        if (fastingCravingNotifIdRef.current) {
+          await cancelScheduledNotification(fastingCravingNotifIdRef.current);
+          fastingCravingNotifIdRef.current = null;
+        }
+        if ((mindfulnessSettings.fastingCravingNotifEnabled ?? true) && targetHours >= 14) {
+          fastingCravingNotifIdRef.current = await scheduleFastingCravingWindowNotification(
+            targetHours,
+            startedAt
+          );
+        }
       })();
     }
   };
@@ -735,13 +755,18 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       fastingNotifIdRef.current = null;
       void cancelScheduledNotification(idToCancel);
     }
+    if (fastingCravingNotifIdRef.current) {
+      const cravingIdToCancel = fastingCravingNotifIdRef.current;
+      fastingCravingNotifIdRef.current = null;
+      void cancelScheduledNotification(cravingIdToCancel);
+    }
 
     return closedSession;
   };
 
   const addMindfulnessSession = (
     session: Omit<MindfulnessSessionEntry, 'id' | 'date' | 'timestamp'>
-  ) => {
+  ): string => {
     const nowTime = new Date().toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
@@ -753,6 +778,16 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       timestamp: nowTime,
     };
     setMindfulnessSessions((prev) => [entry, ...prev].slice(0, 60));
+    return entry.id;
+  };
+
+  const updateMindfulnessSession = (
+    id: string,
+    partial: Partial<MindfulnessSessionEntry>
+  ) => {
+    setMindfulnessSessions((prev) =>
+      prev.map((item) => (item.id === id ? { ...item, ...partial } : item))
+    );
   };
 
   const updateMindfulnessSettings = async (partial: Partial<MindfulnessSettings>) => {
@@ -789,6 +824,25 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
       !fastingNotifIdRef.current
     ) {
       fastingNotifIdRef.current = await scheduleFastingGoalNotification(
+        fasting.activeSession.targetHours,
+        fasting.activeSession.startedAt
+      );
+    }
+
+    const cravingShouldBeActive =
+      nextSettings.fastingMilestoneNotifEnabled &&
+      (nextSettings.fastingCravingNotifEnabled ?? true);
+
+    if (!cravingShouldBeActive && fastingCravingNotifIdRef.current) {
+      await cancelScheduledNotification(fastingCravingNotifIdRef.current);
+      fastingCravingNotifIdRef.current = null;
+    } else if (
+      cravingShouldBeActive &&
+      fasting.activeSession &&
+      fasting.activeSession.targetHours >= 14 &&
+      !fastingCravingNotifIdRef.current
+    ) {
+      fastingCravingNotifIdRef.current = await scheduleFastingCravingWindowNotification(
         fasting.activeSession.targetHours,
         fasting.activeSession.startedAt
       );
@@ -841,6 +895,10 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (fastingNotifIdRef.current) {
       await cancelScheduledNotification(fastingNotifIdRef.current);
       fastingNotifIdRef.current = null;
+    }
+    if (fastingCravingNotifIdRef.current) {
+      await cancelScheduledNotification(fastingCravingNotifIdRef.current);
+      fastingCravingNotifIdRef.current = null;
     }
     if (preSleepNotifIdRef.current) {
       await cancelScheduledNotification(preSleepNotifIdRef.current);
@@ -909,6 +967,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
         startFasting,
         endFasting,
         addMindfulnessSession,
+        updateMindfulnessSession,
         updateMindfulnessSettings,
         disconnectHealthConnect,
         resetAllUserData,

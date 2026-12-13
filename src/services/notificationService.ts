@@ -110,6 +110,37 @@ export async function scheduleFastingGoalNotification(
   }
 }
 
+export async function scheduleFastingCravingWindowNotification(
+  targetHours: number,
+  startedAtIso: string
+): Promise<string | null> {
+  if (Platform.OS === 'web' || targetHours < 14) return null;
+  try {
+    const cravingTriggerMs = new Date(startedAtIso).getTime() + 12 * 3600 * 1000;
+    const remainingSec = Math.floor((cravingTriggerMs - Date.now()) / 1000);
+    if (remainingSec <= 60) return null;
+
+    const granted = await requestNotificationPermissions();
+    if (!granted) return null;
+
+    const id = await Notifications.scheduleNotificationAsync({
+      content: {
+        title: 'Franja crítica de ayuno (12h)',
+        body: 'Es normal sentir un pico de hambre ahora. Prueba 2 min de respiración 4-4-4-4 antes de romper tu ventana.',
+        sound: 'default',
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
+        seconds: remainingSec,
+        channelId: Platform.OS === 'android' ? ANDROID_CHANNEL_ID : undefined,
+      },
+    });
+    return id;
+  } catch {
+    return null;
+  }
+}
+
 export async function scheduleDailyPreSleepReminder(
   hour: number,
   minute: number

@@ -25,6 +25,8 @@ import { AppTabKey, CalorieGoalOptionId } from '../types';
 import {
   assessRecoveryAndStress,
   buildMindfulEatingStats,
+  buildMindfulnessImpactStats,
+  MINDFULNESS_MOOD_META,
 } from '../utils/mindfulnessProtocols';
 import { LegalPrivacyModal } from '../components/LegalPrivacyModal';
 import { COLORS, HIT_SLOP } from '../theme/tokens';
@@ -82,6 +84,7 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
   const maintenanceKcal = calculateBaselineMaintenance(profile);
   const currentGoalOption = resolveGoalOptionId(profile);
   const mindfulEating = buildMindfulEatingStats(foods);
+  const mindfulImpact = buildMindfulnessImpactStats(mindfulnessSessions);
   const readiness = assessRecoveryAndStress(
     todayMetrics,
     foods.slice(0, 20),
@@ -407,6 +410,62 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
             </Text>
           </View>
         </View>
+
+        <View style={[styles.mindfulMetricsGrid, { marginTop: 8 }]}>
+          <View style={styles.mindfulMetricCell}>
+            <Text style={styles.mindfulMetricLabel}>Bajada de estrés</Text>
+            <Text style={[styles.mindfulMetricValue, { color: '#10B981' }]}>
+              {mindfulImpact.avgStressReduction !== null
+                ? mindfulImpact.avgStressReduction > 0
+                  ? `-${mindfulImpact.avgStressReduction} pts`
+                  : `${mindfulImpact.avgStressReduction} pts`
+                : '—'}
+            </Text>
+            <Text style={styles.mindfulMetricSub}>
+              {mindfulImpact.sessionsWithStressCount} check-ins
+            </Text>
+          </View>
+
+          <View style={styles.mindfulMetricCell}>
+            <Text style={styles.mindfulMetricLabel}>Δ Pulso BLE</Text>
+            <Text style={[styles.mindfulMetricValue, { color: '#38BDF8' }]}>
+              {mindfulImpact.avgBpmDelta !== null
+                ? `${mindfulImpact.avgBpmDelta > 0 ? '+' : ''}${mindfulImpact.avgBpmDelta} bpm`
+                : '—'}
+            </Text>
+            <Text style={styles.mindfulMetricSub}>
+              {mindfulImpact.sessionsWithBpmCount} sesiones BLE
+            </Text>
+          </View>
+
+          <View style={styles.mindfulMetricCell}>
+            <Text style={styles.mindfulMetricLabel}>Estado frecuente</Text>
+            <Text style={[styles.mindfulMetricValue, { color: '#A855F7', fontSize: 13.5 }]}>
+              {mindfulImpact.topMoodTag
+                ? MINDFULNESS_MOOD_META[mindfulImpact.topMoodTag].label
+                : '—'}
+            </Text>
+            <Text style={styles.mindfulMetricSub}>post-respiración</Text>
+          </View>
+        </View>
+
+        <Text style={styles.correlationSummaryText}>
+          {mindfulImpact.sessionsWithStressCount > 0 || mindfulImpact.sessionsWithBpmCount > 0
+            ? `Correlación: ${
+                mindfulImpact.avgStressReduction !== null && mindfulImpact.avgStressReduction > 0
+                  ? `bajas ${mindfulImpact.avgStressReduction} pts de estrés por sesión`
+                  : `${totalMindfulMinutes} min acumulados de respiración`
+              }${
+                mindfulEating.stressCalories > 0
+                  ? ` frente a ${mindfulEating.stressCalories} kcal por estrés/antojo`
+                  : ' sin episodios marcados de antojo por estrés'
+              }${
+                readiness.sleepHoursUsed !== null
+                  ? ` (sueño reciente: ${readiness.sleepHoursUsed.toFixed(1)}h).`
+                  : '.'
+              }`
+            : 'Completa sesiones de respiración con check-in o reloj BLE para ver cómo impactan en tu estrés y alimentación.'}
+        </Text>
       </View>
 
       {/* Tarjeta de Cuenta Activa y Personalización */}
@@ -1060,6 +1119,17 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     fontSize: 10.5,
     marginTop: 2,
+  },
+  correlationSummaryText: {
+    color: '#CBD5E1',
+    fontSize: 11.5,
+    lineHeight: 16,
+    marginTop: 10,
+    backgroundColor: '#020617',
+    borderRadius: 10,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: '#1E293B',
   },
   logoutBtn: {
     flexDirection: 'row',

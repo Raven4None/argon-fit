@@ -12,10 +12,12 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useFitness } from '../context/FitnessContext';
-import { BreathingModeId } from '../types';
+import { BreathingModeId, MindfulnessMoodTag } from '../types';
 import {
   BREATHING_MODE_ORDER,
   BREATHING_PROTOCOLS,
+  MINDFULNESS_MOOD_META,
+  MINDFULNESS_MOOD_ORDER,
   triggerBreathingHaptic,
 } from '../utils/mindfulnessProtocols';
 import { COLORS, HIT_SLOP, SPACING } from '../theme/tokens';
@@ -179,6 +181,8 @@ function formatMMSS(sec: number): string {
   return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
 }
 
+const STRESS_LEVELS: (1 | 2 | 3 | 4 | 5)[] = [1, 2, 3, 4, 5];
+
 export const BreathingGuideModal: React.FC<BreathingGuideModalProps> = ({
   visible,
   initialMode = 'recovery',
@@ -187,8 +191,11 @@ export const BreathingGuideModal: React.FC<BreathingGuideModalProps> = ({
 }) => {
   const {
     mindfulnessSettings,
+    liveBleBpm,
+    bleConnectedDeviceName,
     updateMindfulnessSettings,
     addMindfulnessSession,
+    updateMindfulnessSession,
   } = useFitness();
 
   const [selectedMode, setSelectedMode] = useState<BreathingModeId>(initialMode);
@@ -205,8 +212,36 @@ export const BreathingGuideModal: React.FC<BreathingGuideModalProps> = ({
   const [sessionCompleted, setSessionCompleted] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
 
+  const [startBpm, setStartBpm] = useState<number | null>(null);
+  const [endBpm, setEndBpm] = useState<number | undefined>(undefined);
+  const [stressBefore, setStressBefore] = useState<1 | 2 | 3 | 4 | 5 | undefined>(
+    undefined
+  );
+  const [stressAfter, setStressAfter] = useState<1 | 2 | 3 | 4 | 5 | undefined>(
+    undefined
+  );
+  const [moodTag, setMoodTag] = useState<MindfulnessMoodTag | undefined>(undefined);
+
   const scaleAnim = useRef(new Animated.Value(0.64)).current;
   const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
+  const startBpmRef = useRef<number | null>(null);
+  const latestBpmRef = useRef<number | null>(null);
+  const savedSessionIdRef = useRef<string | null>(null);
+  const stressBeforeRef = useRef<1 | 2 | 3 | 4 | 5 | undefined>(undefined);
+  const stressAfterRef = useRef<1 | 2 | 3 | 4 | 5 | undefined>(undefined);
+  const moodTagRef = useRef<MindfulnessMoodTag | undefined>(undefined);
+
+  useEffect(() => {
+    stressBeforeRef.current = stressBefore;
+  }, [stressBefore]);
+
+  useEffect(() => {
+    stressAfterRef.current = stressAfter;
+  }, [stressAfter]);
+
+  useEffect(() => {
+    moodTagRef.current = moodTag;
+  }, [moodTag]);
 
   useEffect(() => {
     let mounted = true;
@@ -230,6 +265,9 @@ export const BreathingGuideModal: React.FC<BreathingGuideModalProps> = ({
     if (!visible) {
       setIsRunning(false);
       activeAnimRef.current?.stop();
+      savedSessionIdRef.current = null;
+      startBpmRef.current = null;
+      latestBpmRef.current = null;
       return;
     }
     const proto = BREATHING_PROTOCOLS[initialMode];
@@ -241,8 +279,26 @@ export const BreathingGuideModal: React.FC<BreathingGuideModalProps> = ({
     setPhaseLeftSec(proto.phases[0].seconds);
     setCyclesCompleted(0);
     setSessionCompleted(false);
+    setStartBpm(null);
+    setEndBpm(undefined);
+    setStressBefore(undefined);
+    setStressAfter(undefined);
+    setMoodTag(undefined);
+    startBpmRef.current = null;
+    latestBpmRef.current = liveBleBpm ?? null;
+    savedSessionIdRef.current = null;
     scaleAnim.setValue(0.64);
   }, [visible, initialMode, initialDurationSec, scaleAnim]);
+
+  useEffect(() => {
+    if (liveBleBpm !== null) {
+      latestBpmRef.current = liveBleBpm;
+      if (visible && isRunning && !sessionCompleted && startBpmRef.current === null) {
+        startBpmRef.current = liveBleBpm;
+        setStartBpm(liveBleBpm);
+      }
+    }
+  }, [visible, isRunning, sessionCompleted, liveBleBpm]);
 
   const protocol = BREATHING_PROTOCOLS[selectedMode];
 
@@ -256,6 +312,10 @@ export const BreathingGuideModal: React.FC<BreathingGuideModalProps> = ({
     setPhaseLeftSec(proto.phases[0].seconds);
     setCyclesCompleted(0);
     setSessionCompleted(false);
+    setStartBpm(null);
+    setEndBpm(undefined);
+    startBpmRef.current = null;
+    savedSessionIdRef.current = null;
     scaleAnim.setValue(0.64);
   };
 
@@ -338,20 +398,35 @@ export const BreathingGuideModal: React.FC<BreathingGuideModalProps> = ({
     mindfulnessSettings.hapticsEnabled,
   ]);
 
-  const savedSessionRef = useRef(false);
   useEffect(() => {
     if (!visible) {
-      savedSessionRef.current = false;
+      savedSessionIdRef.current = null;
       return;
     }
-    if (sessionCompleted && !savedSessionRef.current) {
-      savedSessionRef.current = true;
-      addMindfulnessSession({
+    if (sessionCompleted && !savedSessionIdRef.current) {
+      const capturedStart = startBpmRef.current;
+      const capturedEnd = latestBpmRef.current ?? liveBleBpm ?? undefined;
+      const computedDelta =
+        capturedStart !== null && capturedEnd !== undefined
+          ? capturedEnd - capturedStart
+          : undefined;
+      if (capturedEnd !== undefined) {
+        setEndBpm(capturedEnd);
+      }
+
+      const createdId = addMindfulnessSession({
         mode: selectedMode,
         modeLabel: protocol.title,
         durationSeconds: elapsedSec || targetDurationSec,
         cyclesCompleted: Math.max(1, cyclesCompleted),
+        startBpm: capturedStart ?? undefined,
+        endBpm: capturedEnd,
+        bpmDelta: computedDelta,
+        stressBefore: stressBeforeRef.current,
+        stressAfter: stressAfterRef.current,
+        moodTag: moodTagRef.current,
       });
+      savedSessionIdRef.current = createdId;
     }
   }, [
     visible,
@@ -361,24 +436,42 @@ export const BreathingGuideModal: React.FC<BreathingGuideModalProps> = ({
     elapsedSec,
     targetDurationSec,
     cyclesCompleted,
+    liveBleBpm,
     addMindfulnessSession,
   ]);
 
   const handleSaveEarlyAndClose = () => {
-    if (!sessionCompleted && elapsedSec >= 20 && !savedSessionRef.current) {
-      savedSessionRef.current = true;
-      addMindfulnessSession({
+    if (!sessionCompleted && elapsedSec >= 20 && !savedSessionIdRef.current) {
+      const capturedStart = startBpmRef.current;
+      const capturedEnd = latestBpmRef.current ?? liveBleBpm ?? undefined;
+      const computedDelta =
+        capturedStart !== null && capturedEnd !== undefined
+          ? capturedEnd - capturedStart
+          : undefined;
+
+      savedSessionIdRef.current = addMindfulnessSession({
         mode: selectedMode,
         modeLabel: protocol.title,
         durationSeconds: elapsedSec,
         cyclesCompleted: Math.max(1, cyclesCompleted),
+        startBpm: capturedStart ?? undefined,
+        endBpm: capturedEnd,
+        bpmDelta: computedDelta,
+        stressBefore: stressBeforeRef.current,
+        stressAfter: stressAfterRef.current,
+        moodTag: moodTagRef.current,
       });
     }
     onClose();
   };
 
   const handleReset = () => {
-    savedSessionRef.current = false;
+    savedSessionIdRef.current = null;
+    startBpmRef.current = null;
+    setStartBpm(null);
+    setEndBpm(undefined);
+    setStressAfter(undefined);
+    setMoodTag(undefined);
     setIsRunning(false);
     setElapsedSec(0);
     setPhaseIdx(0);
@@ -388,8 +481,33 @@ export const BreathingGuideModal: React.FC<BreathingGuideModalProps> = ({
     scaleAnim.setValue(0.64);
   };
 
+  const handleToggleStressBefore = (level: 1 | 2 | 3 | 4 | 5) => {
+    const next = stressBefore === level ? undefined : level;
+    setStressBefore(next);
+  };
+
+  const handleSelectStressAfter = (level: 1 | 2 | 3 | 4 | 5) => {
+    const next = stressAfter === level ? undefined : level;
+    setStressAfter(next);
+    if (savedSessionIdRef.current) {
+      updateMindfulnessSession(savedSessionIdRef.current, { stressAfter: next });
+    }
+  };
+
+  const handleSelectMoodTag = (tag: MindfulnessMoodTag) => {
+    const next = moodTag === tag ? undefined : tag;
+    setMoodTag(next);
+    if (savedSessionIdRef.current) {
+      updateMindfulnessSession(savedSessionIdRef.current, { moodTag: next });
+    }
+  };
+
   const currentPhase = protocol.phases[phaseIdx];
   const remainingSec = Math.max(0, targetDurationSec - elapsedSec);
+  const liveDelta =
+    startBpm !== null && liveBleBpm !== null ? liveBleBpm - startBpm : null;
+  const finalDelta =
+    startBpm !== null && endBpm !== undefined ? endBpm - startBpm : null;
 
   return (
     <Modal
@@ -400,6 +518,10 @@ export const BreathingGuideModal: React.FC<BreathingGuideModalProps> = ({
     >
       <View style={styles.overlay}>
         <View style={styles.modalCard}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.modalScrollContent}
+          >
           <View style={styles.topRow}>
             <View style={styles.badgePill}>
               <Ionicons name={protocol.icon} size={15} color={protocol.color} />
@@ -503,6 +625,64 @@ export const BreathingGuideModal: React.FC<BreathingGuideModalProps> = ({
           <Text style={styles.modeTitle}>{protocol.title}</Text>
           <Text style={styles.modeDesc}>{protocol.description}</Text>
 
+          {/* Biofeedback Cardíaco en Vivo (BLE 0x180D) */}
+          {liveBleBpm !== null && (
+            <View style={styles.bleLivePill}>
+              <Ionicons name="heart" size={14} color={COLORS.danger} />
+              <Text style={styles.bleLiveText}>
+                {liveBleBpm} bpm
+                {bleConnectedDeviceName ? ` • ${bleConnectedDeviceName}` : ''}
+              </Text>
+              {liveDelta !== null && (
+                <Text
+                  style={[
+                    styles.bleDeltaText,
+                    { color: liveDelta <= 0 ? COLORS.primary : COLORS.warning },
+                  ]}
+                >
+                  ({liveDelta > 0 ? `+${liveDelta}` : liveDelta} bpm)
+                </Text>
+              )}
+            </View>
+          )}
+
+          {/* Check-in Rápido Pre-Sesión (Opcional) */}
+          {!isRunning && elapsedSec === 0 && !sessionCompleted && (
+            <View style={styles.checkInBox}>
+              <Text style={styles.checkInLabel}>Estrés ahora (opcional, 1–5)</Text>
+              <View style={styles.stressRow}>
+                {STRESS_LEVELS.map((lvl) => {
+                  const active = stressBefore === lvl;
+                  return (
+                    <TouchableOpacity
+                      key={lvl}
+                      style={[
+                        styles.stressChip,
+                        active && {
+                          backgroundColor: `${protocol.color}26`,
+                          borderColor: protocol.color,
+                        },
+                      ]}
+                      onPress={() => handleToggleStressBefore(lvl)}
+                      hitSlop={HIT_SLOP}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Nivel de estrés inicial ${lvl}`}
+                    >
+                      <Text
+                        style={[
+                          styles.stressChipText,
+                          active && { color: protocol.color },
+                        ]}
+                      >
+                        {lvl}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+
           {/* Orbe Visual Animado */}
           <View style={styles.orbArena}>
             <View
@@ -592,12 +772,89 @@ export const BreathingGuideModal: React.FC<BreathingGuideModalProps> = ({
           </View>
 
           {sessionCompleted && (
-            <View style={styles.completedBanner}>
-              <Ionicons name="checkmark-circle" size={18} color={COLORS.primary} />
-              <Text style={styles.completedText}>
-                Sesión registrada ({Math.round(targetDurationSec / 60)} min •{' '}
-                {Math.max(1, cyclesCompleted)} ciclos)
-              </Text>
+            <View style={styles.completedCard}>
+              <View style={styles.completedHeaderRow}>
+                <Ionicons name="checkmark-circle" size={18} color={COLORS.primary} />
+                <Text style={styles.completedText}>
+                  Sesión registrada ({Math.round(targetDurationSec / 60)} min •{' '}
+                  {Math.max(1, cyclesCompleted)} ciclos)
+                </Text>
+              </View>
+
+              {startBpm !== null && endBpm !== undefined && finalDelta !== null && (
+                <View style={styles.bpmResultPill}>
+                  <Ionicons name="heart" size={14} color={COLORS.danger} />
+                  <Text style={styles.bpmResultText}>
+                    Pulso BLE: {startBpm} → {endBpm} bpm ({finalDelta > 0 ? `+${finalDelta}` : finalDelta} bpm)
+                  </Text>
+                </View>
+              )}
+
+              <View style={styles.postCheckInSection}>
+                <Text style={styles.checkInLabel}>¿Cómo quedó tu estrés? (opcional)</Text>
+                <View style={styles.stressRow}>
+                  {STRESS_LEVELS.map((lvl) => {
+                    const active = stressAfter === lvl;
+                    return (
+                      <TouchableOpacity
+                        key={lvl}
+                        style={[
+                          styles.stressChip,
+                          active && {
+                            backgroundColor: COLORS.primarySoft,
+                            borderColor: COLORS.primary,
+                          },
+                        ]}
+                        onPress={() => handleSelectStressAfter(lvl)}
+                        hitSlop={HIT_SLOP}
+                      >
+                        <Text
+                          style={[
+                            styles.stressChipText,
+                            active && { color: COLORS.primary },
+                          ]}
+                        >
+                          {lvl}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <View style={styles.moodRow}>
+                  {MINDFULNESS_MOOD_ORDER.map((tag) => {
+                    const meta = MINDFULNESS_MOOD_META[tag];
+                    const active = moodTag === tag;
+                    return (
+                      <TouchableOpacity
+                        key={tag}
+                        style={[
+                          styles.moodChip,
+                          active && {
+                            backgroundColor: `${meta.color}24`,
+                            borderColor: meta.color,
+                          },
+                        ]}
+                        onPress={() => handleSelectMoodTag(tag)}
+                      >
+                        <Ionicons
+                          name={meta.icon}
+                          size={12}
+                          color={active ? meta.color : COLORS.textMuted}
+                        />
+                        <Text
+                          style={[
+                            styles.moodChipText,
+                            active && { color: meta.color },
+                          ]}
+                        >
+                          {meta.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
             </View>
           )}
 
@@ -646,6 +903,7 @@ export const BreathingGuideModal: React.FC<BreathingGuideModalProps> = ({
               </Text>
             </TouchableOpacity>
           </View>
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -724,6 +982,67 @@ const styles = StyleSheet.create({
     padding: SPACING.lg,
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
+    maxHeight: '92%',
+  },
+  modalScrollContent: {
+    paddingBottom: 2,
+  },
+  bleLivePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    alignSelf: 'center',
+    backgroundColor: 'rgba(239, 68, 68, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.38)',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    marginTop: 8,
+  },
+  bleLiveText: {
+    color: COLORS.textPrimary,
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  bleDeltaText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+  },
+  checkInBox: {
+    marginTop: 10,
+    backgroundColor: COLORS.bgPrimary,
+    borderRadius: 12,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  checkInLabel: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    fontWeight: '700',
+    marginBottom: 6,
+    textAlign: 'center',
+  },
+  stressRow: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  stressChip: {
+    flex: 1,
+    minHeight: 34,
+    borderRadius: 9,
+    backgroundColor: COLORS.bgSurface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stressChipText: {
+    color: COLORS.textSecondary,
+    fontSize: 12.5,
+    fontWeight: '800',
   },
   topRow: {
     flexDirection: 'row',
@@ -890,6 +1209,62 @@ const styles = StyleSheet.create({
   },
   durChipText: {
     color: COLORS.textMuted,
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  completedCard: {
+    backgroundColor: COLORS.primarySoft,
+    borderColor: COLORS.primary,
+    borderWidth: 1,
+    padding: 12,
+    borderRadius: 14,
+    marginTop: 12,
+    gap: 8,
+  },
+  completedHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  bpmResultPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.bgPrimary,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  bpmResultText: {
+    color: COLORS.textPrimary,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  postCheckInSection: {
+    marginTop: 2,
+    gap: 8,
+  },
+  moodRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    justifyContent: 'center',
+  },
+  moodChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: COLORS.bgPrimary,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  moodChipText: {
+    color: COLORS.textSecondary,
     fontSize: 11,
     fontWeight: '700',
   },

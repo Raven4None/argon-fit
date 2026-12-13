@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFitness } from '../context/FitnessContext';
 import {
   AvailableTime,
+  BreathingModeId,
   ClassicSportType,
   EquipmentMode,
   ExerciseCatalogItem,
@@ -33,6 +34,7 @@ import {
 import { estimateSportCalories } from '../utils/energyCalculator';
 import { RestTimerModal } from '../components/RestTimerModal';
 import { HeartRateMonitorModal } from '../components/HeartRateMonitorModal';
+import { BreathingGuideModal } from '../components/BreathingGuideModal';
 import { NativeAdCard } from '../components/NativeAdCard';
 import {
   cancelScheduledNotification,
@@ -100,11 +102,28 @@ export const WorkoutsScreen: React.FC = () => {
   const [restTimerTotalSec, setRestTimerTotalSec] = useState<number>(60);
   const [restModalVisible, setRestModalVisible] = useState<boolean>(false);
   const [hrModalVisible, setHrModalVisible] = useState<boolean>(false);
+  const [breathingVisible, setBreathingVisible] = useState<boolean>(false);
+  const [breathingMode, setBreathingMode] =
+    useState<BreathingModeId>('post_workout_reset');
+  const [breathingDurationSec, setBreathingDurationSec] = useState<number | undefined>(
+    undefined
+  );
+  const [cooldownPrompt, setCooldownPrompt] = useState<{
+    title: string;
+    caloriesBurned: number;
+    avgHeartRate?: number;
+  } | null>(null);
   const [restContext, setRestContext] = useState<{
     exerciseName: string;
     lastSetSummary: string;
   }>({ exerciseName: '', lastSetSummary: '' });
   const restNotifIdRef = useRef<string | null>(null);
+
+  const openBreathing = (mode: BreathingModeId, durationSec?: number) => {
+    setBreathingMode(mode);
+    setBreathingDurationSec(durationSec);
+    setBreathingVisible(true);
+  };
 
   // Estado de Deportes Clásicos (Fútbol, Correr, Natación, Caminar)
   const [selectedSport, setSelectedSport] = useState<ClassicSportType>('soccer');
@@ -303,6 +322,13 @@ export const WorkoutsScreen: React.FC = () => {
     setRestTimerSec(0);
     setRestModalVisible(false);
     clearRestNotification();
+
+    if (timeAvailable >= 30 || totalSetsCompleted >= 6) {
+      setCooldownPrompt({
+        title: routine.title,
+        caloriesBurned: routine.estimatedCalories,
+      });
+    }
   };
 
   const handleLogVideoRoutine = (vidRoutine: FeaturedVideoRoutine) => {
@@ -315,6 +341,13 @@ export const WorkoutsScreen: React.FC = () => {
       equipmentUsed: vidRoutine.equipment,
       source: 'routine',
     });
+
+    if (vidRoutine.durationMinutes >= 30) {
+      setCooldownPrompt({
+        title: vidRoutine.title,
+        caloriesBurned: vidRoutine.estimatedCalories,
+      });
+    }
   };
 
   const durationNum = Math.max(5, parseInt(sportDuration || '30', 10) || 30);
@@ -356,6 +389,18 @@ export const WorkoutsScreen: React.FC = () => {
       intensity: sportIntensity,
       source: 'manual',
     });
+
+    if (
+      sportIntensity === 'high' ||
+      (hrNum !== undefined && hrNum >= 145) ||
+      durationNum >= 40
+    ) {
+      setCooldownPrompt({
+        title: sportNames[selectedSport],
+        caloriesBurned: estimatedSportKcal,
+        avgHeartRate: hrNum,
+      });
+    }
   };
 
   return (
@@ -386,6 +431,41 @@ export const WorkoutsScreen: React.FC = () => {
             </Text>
           </TouchableOpacity>
         </View>
+
+      {readiness.shouldEaseTraining && (
+        <View style={styles.recoveryNoticeBanner}>
+          <Ionicons name="leaf-outline" size={18} color={COLORS.warning} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.recoveryNoticeTitle}>
+              {readiness.recommendationTitle}
+            </Text>
+            <Text style={styles.recoveryNoticeSub}>
+              {readiness.recommendationBody}
+            </Text>
+            <View style={styles.recoveryActionRow}>
+              <TouchableOpacity
+                style={styles.recoveryActionBtn}
+                onPress={() => openBreathing('post_workout_reset', 300)}
+                hitSlop={HIT_SLOP}
+              >
+                <Ionicons name="leaf" size={13} color="#020617" />
+                <Text style={styles.recoveryActionBtnText}>
+                  Descompresión 5m (4-2-6)
+                </Text>
+              </TouchableOpacity>
+              {section === 'routines' && timeAvailable > 15 && (
+                <TouchableOpacity
+                  style={styles.recoverySoftBtn}
+                  onPress={() => setTimeAvailable(15)}
+                  hitSlop={HIT_SLOP}
+                >
+                  <Text style={styles.recoverySoftBtnText}>Modo suave 15m</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </View>
+        </View>
+      )}
 
       {/* Selector Principal de 3 Pestañas: Rutinas | Videos/Canales YouTube | Deportes Clásicos */}
       <View style={styles.topSwitch}>
@@ -447,22 +527,44 @@ export const WorkoutsScreen: React.FC = () => {
         </TouchableOpacity>
       </View>
 
+      {cooldownPrompt && (
+        <View style={styles.cooldownBanner}>
+          <View style={styles.cooldownHeaderRow}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+              <Ionicons name="body-outline" size={17} color={COLORS.indigo} />
+              <Text style={styles.cooldownTitle}>
+                Cooldown post-entreno • {cooldownPrompt.title}
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={() => setCooldownPrompt(null)}
+              hitSlop={HIT_SLOP}
+              accessibilityLabel="Cerrar sugerencia de cooldown"
+            >
+              <Ionicons name="close" size={16} color={COLORS.textMuted} />
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.cooldownSub}>
+            Quemaste {cooldownPrompt.caloriesBurned} kcal
+            {cooldownPrompt.avgHeartRate ? ` (${cooldownPrompt.avgHeartRate} bpm)` : ''}.
+            Haz 3 min de respiración 4-2-6 para bajar cortisol y pulsaciones.
+          </Text>
+          <TouchableOpacity
+            style={styles.cooldownBtn}
+            onPress={() => {
+              openBreathing('post_workout_reset', 180);
+              setCooldownPrompt(null);
+            }}
+          >
+            <Ionicons name="play" size={14} color="#020617" />
+            <Text style={styles.cooldownBtnText}>Iniciar Cooldown 3m</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {/* SECCIÓN 1: RECOMENDADOR DE RUTINAS POR TIEMPO, EQUIPAMIENTO Y GRUPO MUSCULAR */}
       {section === 'routines' && (
         <>
-          {readiness.shouldEaseTraining && (
-            <View style={styles.recoveryNoticeBanner}>
-              <Ionicons name="leaf-outline" size={18} color={COLORS.warning} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.recoveryNoticeTitle}>
-                  {readiness.recommendationTitle}
-                </Text>
-                <Text style={styles.recoveryNoticeSub}>
-                  {readiness.recommendationBody}
-                </Text>
-              </View>
-            </View>
-          )}
 
           <View style={styles.card}>
             {/* 1. Tiempo Disponible */}
@@ -1385,6 +1487,13 @@ export const WorkoutsScreen: React.FC = () => {
       visible={hrModalVisible}
       onClose={() => setHrModalVisible(false)}
     />
+
+    <BreathingGuideModal
+      visible={breathingVisible}
+      initialMode={breathingMode}
+      initialDurationSec={breathingDurationSec}
+      onClose={() => setBreathingVisible(false)}
+    />
     </KeyboardAvoidingView>
   );
 };
@@ -2183,6 +2292,79 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
     marginTop: 2,
+  },
+  recoveryActionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+  },
+  recoveryActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#F59E0B',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 9,
+  },
+  recoveryActionBtnText: {
+    color: '#020617',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  recoverySoftBtn: {
+    backgroundColor: '#020617',
+    borderWidth: 1,
+    borderColor: '#F59E0B66',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 9,
+  },
+  recoverySoftBtnText: {
+    color: '#FBBF24',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  cooldownBanner: {
+    backgroundColor: 'rgba(99, 102, 241, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(99, 102, 241, 0.45)',
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 14,
+    gap: 8,
+  },
+  cooldownHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  cooldownTitle: {
+    color: '#A5B4FC',
+    fontSize: 12.5,
+    fontWeight: '800',
+    flexShrink: 1,
+  },
+  cooldownSub: {
+    color: '#E2E8F0',
+    fontSize: 11,
+    lineHeight: 16,
+  },
+  cooldownBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#818CF8',
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  cooldownBtnText: {
+    color: '#020617',
+    fontSize: 12,
+    fontWeight: '800',
   },
   routineProgressStrip: {
     flexDirection: 'row',
