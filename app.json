@@ -7,12 +7,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#020617"
-    },
+    "backgroundColor": "#020617",
     "ios": {
       "bundleIdentifier": "com.raven.argonfit",
       "buildNumber": "1",
@@ -28,12 +23,16 @@
         "NSPrivacyCollectedDataTypes": [],
         "NSPrivacyAccessedAPITypes": [
           {
-            "NSPrivacyAccessedAPICategory": "NSPrivacyAccessedAPICategoryUserDefaults",
-            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
           },
           {
-            "NSPrivacyAccessedAPICategory": "NSPrivacyAccessedAPICategoryFileTimestamp",
-            "NSPrivacyAccessedAPITypeReasons": ["C617.1"]
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": [
+              "C617.1"
+            ]
           }
         ]
       }
@@ -55,7 +54,8 @@
         "android.permission.health.READ_HEART_RATE",
         "android.permission.health.READ_RESTING_HEART_RATE",
         "android.permission.health.READ_SLEEP",
-        "android.permission.health.READ_EXERCISE"
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "web": {
@@ -79,7 +79,14 @@
           "photosPermission": "ArgonFit accede a las fotos que selecciones para analizar tus platos y estimar su valor nutricional.",
           "cameraPermission": "ArgonFit utiliza la cámara para tomar fotos opcionales de tus comidas para estimar calorías y macronutrientes."
         }
-      ]
-    ]
+      ],
+      "expo-font"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "9617e6e3-c875-456d-9a5a-6c61cdc3773c"
+      }
+    },
+    "owner": "eibontheraven"
   }
 }
