@@ -8,7 +8,7 @@ Este documento resume la alineación de **ArgonFit** (`com.raven.argonfit`, v1.0
 Antes de enviar a revisión en **App Store Connect** o **Google Play Console**, asegúrate de completar estos 3 pasos fuera del repositorio:
 1. **Publicar `PRIVACY_POLICY.md` en una URL HTTPS pública** (por ejemplo usando GitHub Pages de `Raven4None/argon-fit` o un enlace directo estable) y pegar esa URL en App Store Connect y Google Play Console.
 2. **Capturas de pantalla reales del build actual** mostrando la app en uso en teléfono (nunca solo el splash screen ni marcos con hardware de otra plataforma).
-3. **Configurar IDs reales de AdMob** en [NativeAdCard.tsx](file:///Users/raven/Documents/anti%20projects/Macs%20general/argon-fit/src/components/NativeAdCard.tsx) si compilas con `react-native-google-mobile-ads` en producción (actualmente usa `TestIds.BANNER` de forma segura y fallback compatible con Expo Go).
+3. **Configurar IDs reales de AdMob** en `src/components/NativeAdCard.tsx` si compilas con `react-native-google-mobile-ads` en producción (actualmente usa `TestIds.BANNER` de forma segura y fallback compatible con Expo Go).
 
 ---
 
@@ -18,7 +18,7 @@ Antes de enviar a revisión en **App Store Connect** o **Google Play Console**, 
   - **Health and fitness** (solo si el usuario activa Health Connect o registra métricas): almacenado localmente en el dispositivo; **no se comparte con terceros** ni se usa para publicidad.
   - **Fotos o texto de comidas (Opcional):** solo se envían a **Google Gemini API** si el usuario introduce su propia API Key y acepta explícitamente el modal `AIConsentModal`.
   - **Publicidad (AdMob en APK nativo):** identificadores estándar del SDK publicitario si se incluye `react-native-google-mobile-ads`, nunca vinculados a datos de salud.
-- **Eliminación de datos:** No requiere creación de cuenta; incluye borrado completo en la app (`Resumen → Eliminar Todos Mis Datos Locales`).
+- **Eliminación de datos y cuenta:** Las cuentas locales (email + contraseña hasheada con SHA-256 en el dispositivo) y todos los datos asociados se eliminan por completo desde la app (`Resumen → Eliminar Todos Mis Datos Locales`). No se crean cuentas en servidores propios.
 
 ### B. Health Apps & Health Connect Declaration
 - **Categoría:** Fitness / Bienestar y Nutrición (**No es dispositivo médico**).
@@ -49,11 +49,11 @@ Demo video URL: <pegar enlace de grabación en dispositivo físico mostrando Das
 
 2. APP PURPOSE
 Problem it solves: ArgonFit helps users track daily caloric intake, estimate total daily energy expenditure (TDEE), follow time-adapted workouts with real exercise technique photos, and monitor intermittent fasting windows.
-Value it provides: All-in-one offline-first fitness, nutrition, fasting, and Health Connect wellness companion without mandatory account creation.
+Value it provides: All-in-one offline-first fitness, nutrition, fasting, mindfulness, and real Health Connect / BLE heart-rate companion with local-first accounts and zero cloud lock-in.
 
 3. ACCESS INSTRUCTIONS AND TEST CREDENTIALS
-No login or account is required. Launch the app to access all 6 tabs directly:
-- Balance: View daily energy balance ring, macros, water tracker, Mindfulness quick card, and Health Sync demo/native panel.
+On first launch, create a local account directly on AuthScreen (any email + 6+ char password; stored locally on-device, no email verification needed; optional Google/Facebook OAuth is also supported if configured) and complete the brief onboarding calorie questionnaire. All accounts start cleanly from 0 (no mockup data). Once inside, all 6 tabs are accessible:
+- Balance: View daily energy balance ring, macros, water tracker, Mindfulness quick card, and real Android Health Connect / live BLE (0x180D) heart-rate sync panel.
 - Nutrición: Test natural text food analysis (works offline; optional Gemini key triggers explicit consent modal first), barcode scanner (OpenFoodFacts), 1-tap quick foods, and optional Mindful Eating check-in.
 - Ayuno: Select protocol (14:10, 16:8, 18:6, 20:4, Custom), start/end fasting session with milestone notification toggle, and launch 4-4-4-4 craving-control breathing.
 - Entrenar: Generate routine by time/equipment/muscle group, log sets/reps to trigger Rest Timer Pro with 4-6 guided breathing & local notification alerts, or log classic sports.

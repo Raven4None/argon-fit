@@ -1,6 +1,6 @@
 {
   "build": "1.0.0 (1)",
-  "checked_on": "2026-12-09",
+  "checked_on": "2026-12-13",
   "enforce": false,
   "checks": {
     "demo_account": "pass",
@@ -12,10 +12,10 @@
     "iap_reachable_by_reviewer": "n/a"
   },
   "notes": {
-    "demo_account": "ArgonFit does not require login or account creation; the reviewer lands directly on the full app with local sample data.",
-    "live_backend": "Local-first architecture using AsyncStorage/SecureStore; public OpenFoodFacts API is live and optional Gemini API includes an offline NLP fallback.",
+    "demo_account": "ArgonFit uses local-first accounts (email + password stored locally with SHA-256 hash, plus optional Google/Facebook OAuth). Reviewers can create a local account in seconds from AuthScreen, complete the 1-minute onboarding questionnaire, and land on the full 6-tab app starting from clean zero-mockup data.",
+    "live_backend": "Local-first architecture using AsyncStorage/SecureStore; public OpenFoodFacts API is live, Android Health Connect & BLE GATT 0x180D read real watch metrics with zero mockups, and optional Gemini API includes an offline NLP fallback.",
     "review_notes": "Prepared in STORE_COMPLIANCE.md ready to paste into App Store Connect and Google Play Console.",
-    "account_deletion_device_test": "No remote user accounts are created; in-app full local data deletion is implemented in AnalyticsProfileScreen -> Eliminar Todos Mis Datos Locales.",
+    "account_deletion_device_test": "Local accounts and all associated health/fitness data can be permanently wiped in-app via Resumen -> Eliminar Todos Mis Datos Locales (removes account record, AsyncStorage state, and SecureStore secrets).",
     "iap_reachable_by_reviewer": "ArgonFit does not offer in-app purchases or paid subscriptions in v1.0.0."
   }
 }
