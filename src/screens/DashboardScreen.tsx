@@ -110,7 +110,7 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
   const netEnergyBalance = consumedCalories - tdee.totalBurned;
 
   // Configuración del anillo SVG
-  const size = 190;
+  const size = 172;
   const strokeWidth = 14;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -257,21 +257,21 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
             <View style={styles.metricBlock}>
               <View style={styles.metricHeader}>
                 <Ionicons name="restaurant-outline" size={14} color="#38BDF8" />
-                <Text style={styles.metricLabel}>CONSUMIDAS</Text>
+                <Text style={styles.metricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>CONSUMIDAS</Text>
               </View>
-              <Text style={styles.metricValue}>{consumedCalories}</Text>
-              <Text style={styles.metricUnit}>kcal hoy</Text>
+              <Text style={styles.metricValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{consumedCalories}</Text>
+              <Text style={styles.metricUnit} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>kcal hoy</Text>
             </View>
 
             <View style={styles.metricBlock}>
               <View style={styles.metricHeader}>
                 <Ionicons name="flame-outline" size={14} color="#F97316" />
-                <Text style={styles.metricLabel}>GASTO TOTAL</Text>
+                <Text style={styles.metricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>GASTO TOTAL</Text>
               </View>
-              <Text style={[styles.metricValue, { color: '#FB923C' }]}>
+              <Text style={[styles.metricValue, { color: '#FB923C' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
                 {tdee.totalBurned}
               </Text>
-              <Text style={styles.metricUnit}>
+              <Text style={styles.metricUnit} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
                 TMB {tdee.bmr} + Act {tdee.neatStepsCalories + tdee.workoutCalories}
               </Text>
             </View>
@@ -301,11 +301,21 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
                 transform={`rotate(-90 ${size / 2} ${size / 2})`}
               />
             </Svg>
-            <View style={styles.ringCenterText}>
-              <Text style={styles.ringRemainingNumber}>
+            <View style={[styles.ringCenterText, { width: size - strokeWidth * 2 - 14 }]}>
+              <Text
+                style={styles.ringRemainingNumber}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.68}
+              >
                 {Math.abs(remainingCalories)}
               </Text>
-              <Text style={styles.ringRemainingLabel}>
+              <Text
+                style={styles.ringRemainingLabel}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+              >
                 {remainingCalories >= 0 ? 'kcal disponibles' : 'kcal sobre meta'}
               </Text>
               <View
@@ -324,6 +334,9 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
                     styles.netPillText,
                     { color: netEnergyBalance <= 0 ? '#34D399' : '#FBBF24' },
                   ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
                 >
                   Neto: {netEnergyBalance > 0 ? `+${netEnergyBalance}` : netEnergyBalance} kcal
                 </Text>
@@ -335,18 +348,18 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
         {/* Breakdown of Energy Expenditure */}
         <View style={styles.expenditureStrip}>
           <View style={styles.expItem}>
-            <Text style={styles.expTitle}>Metabolismo Basal</Text>
-            <Text style={styles.expVal}>{tdee.bmr} kcal</Text>
+            <Text style={styles.expTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Metabolismo Basal</Text>
+            <Text style={styles.expVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>{tdee.bmr} kcal</Text>
           </View>
           <View style={styles.expDivider} />
           <View style={styles.expItem}>
-            <Text style={styles.expTitle}>NEAT + Pasos</Text>
-            <Text style={styles.expVal}>{tdee.neatStepsCalories} kcal</Text>
+            <Text style={styles.expTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>NEAT + Pasos</Text>
+            <Text style={styles.expVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>{tdee.neatStepsCalories} kcal</Text>
           </View>
           <View style={styles.expDivider} />
           <View style={styles.expItem}>
-            <Text style={styles.expTitle}>Deporte / Rutinas</Text>
-            <Text style={[styles.expVal, { color: '#10B981' }]}>
+            <Text style={styles.expTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Deporte / Rutinas</Text>
+            <Text style={[styles.expVal, { color: '#10B981' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
               +{tdee.workoutCalories} kcal
             </Text>
           </View>
@@ -356,8 +369,8 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
         <View style={styles.macrosRow}>
           <View style={styles.macroCol}>
             <View style={styles.macroLabelRow}>
-              <Text style={styles.macroName}>Proteína</Text>
-              <Text style={styles.macroVal}>
+              <Text style={styles.macroName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Proteína</Text>
+              <Text style={styles.macroVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
                 {consumedProtein}/{macroTargets.proteinG}g
               </Text>
             </View>
@@ -376,8 +389,8 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
 
           <View style={styles.macroCol}>
             <View style={styles.macroLabelRow}>
-              <Text style={styles.macroName}>Carbos</Text>
-              <Text style={styles.macroVal}>
+              <Text style={styles.macroName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Carbos</Text>
+              <Text style={styles.macroVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
                 {consumedCarbs}/{macroTargets.carbsG}g
               </Text>
             </View>
@@ -396,8 +409,8 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
 
           <View style={styles.macroCol}>
             <View style={styles.macroLabelRow}>
-              <Text style={styles.macroName}>Grasas</Text>
-              <Text style={styles.macroVal}>
+              <Text style={styles.macroName} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Grasas</Text>
+              <Text style={styles.macroVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
                 {consumedFat}/{macroTargets.fatG}g
               </Text>
             </View>
@@ -420,9 +433,9 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
       <View style={styles.twoColGrid}>
         <View style={styles.statCard}>
           <View style={styles.statCardHeader}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1, minWidth: 0 }}>
               <Ionicons name="footsteps" size={18} color="#10B981" />
-              <Text style={styles.statCardTag}>Pasos Hoy</Text>
+              <Text style={styles.statCardTag} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Pasos Hoy</Text>
             </View>
             <TouchableOpacity
               style={styles.syncChipBtn}
@@ -436,10 +449,10 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
               <Text style={styles.syncChipText}>{syncing ? '...' : 'Sync'}</Text>
             </TouchableOpacity>
           </View>
-          <Text style={styles.statBigValue}>
+          <Text style={styles.statBigValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
             {todayMetrics.steps.toLocaleString()}
           </Text>
-          <Text style={styles.statSubtext}>
+          <Text style={styles.statSubtext} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
             Meta: {profile.stepGoal.toLocaleString()} • {todayMetrics.stepCalories} kcal
           </Text>
           <View style={[styles.progressTrack, { marginTop: 8 }]}>
@@ -458,10 +471,10 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
         <View style={styles.statCard}>
           <View style={styles.statCardHeader}>
             <Ionicons name="water" size={20} color="#38BDF8" />
-            <Text style={[styles.statCardTag, { color: '#38BDF8' }]}>Hidratación</Text>
+            <Text style={[styles.statCardTag, { color: '#38BDF8', flex: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Hidratación</Text>
           </View>
-          <Text style={styles.statBigValue}>{todayMetrics.waterMl} ml</Text>
-          <Text style={styles.statSubtext}>
+          <Text style={styles.statBigValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>{todayMetrics.waterMl} ml</Text>
+          <Text style={styles.statSubtext} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
             Meta: {profile.waterGoalMl} ml ({Math.round(todayMetrics.waterMl / 250)} vasos)
           </Text>
           <View style={styles.waterBtnRow}>
@@ -849,72 +862,82 @@ const styles = StyleSheet.create({
   },
   sideMetrics: {
     flex: 1,
-    gap: 16,
+    minWidth: 0,
+    gap: 12,
     paddingRight: 8,
   },
   metricBlock: {
     backgroundColor: '#1E293B80',
-    padding: 11,
+    padding: 10,
     borderRadius: 14,
+    minWidth: 0,
+    overflow: 'hidden',
   },
   metricHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
   },
   metricLabel: {
     color: '#94A3B8',
     fontSize: 10,
     fontWeight: '700',
-    letterSpacing: 0.6,
+    letterSpacing: 0.4,
+    flexShrink: 1,
   },
   metricValue: {
     color: '#38BDF8',
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
     marginTop: 2,
   },
   metricUnit: {
     color: COLORS.textMuted,
-    fontSize: 11,
+    fontSize: 10.5,
   },
   ringContainer: {
-    width: 190,
-    height: 190,
+    width: 172,
+    height: 172,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   ringCenterText: {
     position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 6,
   },
   ringRemainingNumber: {
     color: '#F8FAFC',
-    fontSize: 30,
+    fontSize: 28,
     fontWeight: '900',
+    fontVariant: ['tabular-nums'],
   },
   ringRemainingLabel: {
     color: '#94A3B8',
-    fontSize: 11,
+    fontSize: 10.5,
     marginTop: 1,
   },
   netPill: {
     marginTop: 6,
-    paddingHorizontal: 8,
+    paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 10,
+    maxWidth: '100%',
   },
   netPillText: {
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   expenditureStrip: {
     flexDirection: 'row',
     backgroundColor: '#020617',
     borderRadius: 12,
     paddingVertical: 10,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     marginTop: 16,
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -922,6 +945,8 @@ const styles = StyleSheet.create({
   expItem: {
     alignItems: 'center',
     flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 4,
   },
   expTitle: {
     color: COLORS.textMuted,
@@ -932,6 +957,7 @@ const styles = StyleSheet.create({
     color: '#E2E8F0',
     fontSize: 13,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
     marginTop: 2,
   },
   expDivider: {
@@ -946,21 +972,27 @@ const styles = StyleSheet.create({
   },
   macroCol: {
     flex: 1,
+    minWidth: 0,
   },
   macroLabelRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 4,
     marginBottom: 5,
   },
   macroName: {
     color: '#CBD5E1',
     fontSize: 11,
     fontWeight: '600',
+    flexShrink: 1,
   },
   macroVal: {
     color: '#94A3B8',
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
   },
   progressTrack: {
     height: 7,
@@ -979,9 +1011,11 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
     backgroundColor: '#0F172A',
     borderRadius: 18,
-    padding: 14,
+    padding: 13,
     borderWidth: 1,
     borderColor: '#1E293B',
   },
@@ -989,17 +1023,20 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 4,
     marginBottom: 6,
   },
   statCardTag: {
     color: '#10B981',
     fontSize: 11,
     fontWeight: '700',
+    flexShrink: 1,
   },
   statBigValue: {
     color: '#F8FAFC',
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   statSubtext: {
     color: COLORS.textMuted,

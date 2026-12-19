@@ -66,7 +66,7 @@ export const CALORIE_GOAL_OPTIONS: Record<CalorieGoalOptionId, CalorieGoalOption
   loss_moderate: {
     id: 'loss_moderate',
     category: 'deficit',
-    title: 'Pérdida Sostenible (Moderada)',
+    title: 'Pérdida Moderada (Sostenible)',
     shortTitle: 'Pérdida -15%',
     badge: 'Recomendado • -15%',
     pctDelta: -0.15,
@@ -77,7 +77,7 @@ export const CALORIE_GOAL_OPTIONS: Record<CalorieGoalOptionId, CalorieGoalOption
   loss_aggressive: {
     id: 'loss_aggressive',
     category: 'deficit',
-    title: 'Definición Acelerada (Intensa)',
+    title: 'Pérdida Acelerada (Intensa)',
     shortTitle: 'Pérdida -25%',
     badge: 'Mini-Cut • -25%',
     pctDelta: -0.25,
@@ -99,7 +99,7 @@ export const CALORIE_GOAL_OPTIONS: Record<CalorieGoalOptionId, CalorieGoalOption
   gain_lean: {
     id: 'gain_lean',
     category: 'surplus',
-    title: 'Volumen Limpio (Lean Bulk)',
+    title: 'Volumen Moderado (Limpio)',
     shortTitle: 'Volumen +10%',
     badge: 'Recomendado • +10%',
     pctDelta: 0.1,
@@ -110,7 +110,7 @@ export const CALORIE_GOAL_OPTIONS: Record<CalorieGoalOptionId, CalorieGoalOption
   gain_aggressive: {
     id: 'gain_aggressive',
     category: 'surplus',
-    title: 'Volumen Fuerte (Hipercalórico)',
+    title: 'Volumen Acelerado (Hipercalórico)',
     shortTitle: 'Volumen +18%',
     badge: 'Alto Gasto • +18%',
     pctDelta: 0.18,
@@ -121,10 +121,10 @@ export const CALORIE_GOAL_OPTIONS: Record<CalorieGoalOptionId, CalorieGoalOption
 };
 
 export const CALORIE_GOAL_ORDER: CalorieGoalOptionId[] = [
-  'loss_moderate',
-  'loss_aggressive',
   'maintenance',
+  'loss_moderate',
   'gain_lean',
+  'loss_aggressive',
   'gain_aggressive',
 ];
 

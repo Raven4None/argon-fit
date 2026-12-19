@@ -131,9 +131,9 @@ export const MindfulnessScreen: React.FC = () => {
           <View style={styles.metricTile}>
             <View style={styles.metricLabelRow}>
               <Ionicons name="moon-outline" size={14} color={COLORS.purple} />
-              <Text style={styles.metricLabel}>Sueño reciente</Text>
+              <Text style={styles.metricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Sueño reciente</Text>
             </View>
-            <Text style={styles.metricValue}>
+            <Text style={styles.metricValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
               {readiness.sleepHoursUsed !== null
                 ? `${readiness.sleepHoursUsed.toFixed(1)} h`
                 : '--'}
@@ -143,9 +143,9 @@ export const MindfulnessScreen: React.FC = () => {
           <View style={styles.metricTile}>
             <View style={styles.metricLabelRow}>
               <Ionicons name="heart-outline" size={14} color={COLORS.danger} />
-              <Text style={styles.metricLabel}>FC en reposo</Text>
+              <Text style={styles.metricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>FC en reposo</Text>
             </View>
-            <Text style={styles.metricValue}>
+            <Text style={styles.metricValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
               {readiness.restingHrUsed !== null ? `${readiness.restingHrUsed} bpm` : '--'}
             </Text>
           </View>
@@ -153,9 +153,9 @@ export const MindfulnessScreen: React.FC = () => {
           <View style={styles.metricTile}>
             <View style={styles.metricLabelRow}>
               <Ionicons name="sparkles-outline" size={14} color={COLORS.primary} />
-              <Text style={styles.metricLabel}>Sesiones</Text>
+              <Text style={styles.metricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Sesiones</Text>
             </View>
-            <Text style={styles.metricValue}>{weeklyMindfulStats.sessionsCount}</Text>
+            <Text style={styles.metricValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{weeklyMindfulStats.sessionsCount}</Text>
           </View>
         </View>
 
@@ -548,19 +548,22 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 10,
   },
-  cardTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1 },
-  cardTitle: { fontSize: 15, fontWeight: '700', color: COLORS.textPrimary },
+  cardTitleGroup: { flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1, minWidth: 0, paddingRight: 8 },
+  cardTitle: { fontSize: 15, fontWeight: '700', color: COLORS.textPrimary, flexShrink: 1 },
   statusBadge: {
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
+    flexShrink: 0,
   },
   statusBadgeText: { fontSize: 11, fontWeight: '700' },
 
   metricsRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
   metricTile: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
     backgroundColor: COLORS.bgElevated,
     borderRadius: 12,
     padding: 10,
@@ -568,8 +571,8 @@ const styles = StyleSheet.create({
     borderColor: COLORS.borderStrong,
   },
   metricLabelRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginBottom: 4 },
-  metricLabel: { fontSize: 11, color: COLORS.textMuted },
-  metricValue: { fontSize: 15, fontWeight: '800', color: COLORS.textPrimary },
+  metricLabel: { fontSize: 11, color: COLORS.textMuted, flexShrink: 1 },
+  metricValue: { fontSize: 15, fontWeight: '800', color: COLORS.textPrimary, fontVariant: ['tabular-nums'] },
 
   recommendationBox: {
     backgroundColor: COLORS.bgPrimary,

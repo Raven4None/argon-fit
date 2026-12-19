@@ -278,16 +278,19 @@ export const FastingScreen: React.FC = () => {
             />
           </Svg>
 
-          <View style={styles.ringCenter}>
+          <View style={[styles.ringCenter, { width: size - strokeWidth * 2 - 16 }]}>
             {activeSession ? (
               <>
-                <Text style={styles.ringCaption}>TIEMPO TRANSCURRIDO</Text>
-                <Text style={styles.ringClock}>{formatDurationHMS(elapsedMs)}</Text>
+                <Text style={styles.ringCaption} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>TIEMPO TRANSCURRIDO</Text>
+                <Text style={styles.ringClock} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>{formatDurationHMS(elapsedMs)}</Text>
                 <Text
                   style={[
                     styles.ringSubClock,
                     goalReached && { color: '#10B981', fontWeight: '700' },
                   ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.7}
                 >
                   {goalReached
                     ? `¡Meta cumplida! +${formatDurationHMS(extraMs)}`
@@ -296,9 +299,9 @@ export const FastingScreen: React.FC = () => {
               </>
             ) : (
               <>
-                <Text style={styles.ringCaption}>PROTOCOLO LISTO</Text>
-                <Text style={styles.ringClock}>{targetHours}:00:00</Text>
-                <Text style={styles.ringSubClock}>
+                <Text style={styles.ringCaption} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>PROTOCOLO LISTO</Text>
+                <Text style={styles.ringClock} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>{targetHours}:00:00</Text>
+                <Text style={styles.ringSubClock} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
                   Ventana de comida: {eatWindowHours}h
                 </Text>
               </>
@@ -844,24 +847,24 @@ const styles = StyleSheet.create({
     position: 'absolute',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 20,
+    paddingHorizontal: 8,
   },
   ringCaption: {
     color: COLORS.textMuted,
     fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 0.7,
+    letterSpacing: 0.5,
   },
   ringClock: {
     color: '#F8FAFC',
-    fontSize: 32,
+    fontSize: 30,
     fontWeight: '900',
     fontVariant: ['tabular-nums'],
     marginTop: 4,
   },
   ringSubClock: {
     color: '#94A3B8',
-    fontSize: 12,
+    fontSize: 11.5,
     marginTop: 4,
     textAlign: 'center',
   },
@@ -877,6 +880,8 @@ const styles = StyleSheet.create({
   },
   timeMarkBox: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
     alignItems: 'center',
   },
   timeMarkDivider: {

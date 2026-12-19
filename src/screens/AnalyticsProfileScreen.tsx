@@ -64,6 +64,7 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
   const [ageInput, setAgeInput] = useState(String(profile.age));
   const [stepGoalInput, setStepGoalInput] = useState(String(profile.stepGoal));
   const [apiKeyInput, setApiKeyInput] = useState(profile.geminiApiKey || '');
+  const [usdaKeyInput, setUsdaKeyInput] = useState(profile.usdaApiKey || '');
 
   useEffect(() => {
     setWeightInput(String(profile.weightKg));
@@ -71,12 +72,14 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
     setAgeInput(String(profile.age));
     setStepGoalInput(String(profile.stepGoal));
     setApiKeyInput(profile.geminiApiKey || '');
+    setUsdaKeyInput(profile.usdaApiKey || '');
   }, [
     profile.weightKg,
     profile.heightCm,
     profile.age,
     profile.stepGoal,
     profile.geminiApiKey,
+    profile.usdaApiKey,
   ]);
 
   const analytics = buildPeriodAnalytics(period, profile, foods, workouts, dailyMetrics);
@@ -115,6 +118,7 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
       age: parseInt(ageInput, 10) || profile.age,
       stepGoal: parseInt(stepGoalInput, 10) || profile.stepGoal,
       geminiApiKey: apiKeyInput.trim(),
+      usdaApiKey: usdaKeyInput.trim(),
     });
     setShowProfileEdit(false);
   };
@@ -158,12 +162,13 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
     >
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         <Text style={styles.pageTitle}>Recuento Semanal y Mensual</Text>
         <Text style={styles.pageSubtitle}>
@@ -194,51 +199,57 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
       {/* KPIs del Período */}
       <View style={styles.kpiGrid}>
         <View style={styles.kpiCard}>
-          <Text style={styles.kpiLabel}>PROMEDIO CONSUMIDO</Text>
-          <Text style={[styles.kpiValue, { color: '#38BDF8' }]}>
+          <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>PROMEDIO CONSUMIDO</Text>
+          <Text style={[styles.kpiValue, { color: '#38BDF8' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
             {analytics.avgConsumed} kcal
           </Text>
-          <Text style={styles.kpiSub}>por día activo</Text>
+          <Text style={styles.kpiSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>por día activo</Text>
         </View>
 
         <View style={styles.kpiCard}>
-          <Text style={styles.kpiLabel}>PROMEDIO GASTO (TDEE)</Text>
-          <Text style={[styles.kpiValue, { color: '#FB923C' }]}>
+          <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>PROMEDIO GASTO (TDEE)</Text>
+          <Text style={[styles.kpiValue, { color: '#FB923C' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
             {analytics.avgBurned} kcal
           </Text>
-          <Text style={styles.kpiSub}>TMB + Amazfit + Deporte</Text>
+          <Text style={styles.kpiSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>TMB + Amazfit + Deporte</Text>
         </View>
 
         <View style={styles.kpiCard}>
-          <Text style={styles.kpiLabel}>BALANCE NETO ACUMULADO</Text>
+          <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>BALANCE NETO ACUMULADO</Text>
           <Text
             style={[
               styles.kpiValue,
               { color: analytics.totalNetBalance <= 0 ? '#10B981' : '#F59E0B' },
             ]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.68}
           >
             {analytics.totalNetBalance > 0
               ? `+${analytics.totalNetBalance}`
               : analytics.totalNetBalance}{' '}
             kcal
           </Text>
-          <Text style={styles.kpiSub}>en {analytics.loggedDaysCount} días registrados</Text>
+          <Text style={styles.kpiSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>en {analytics.loggedDaysCount} días registrados</Text>
         </View>
 
         <View style={styles.kpiCard}>
-          <Text style={styles.kpiLabel}>PROYECCIÓN DE PESO</Text>
+          <Text style={styles.kpiLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>PROYECCIÓN DE PESO</Text>
           <Text
             style={[
               styles.kpiValue,
               { color: analytics.estimatedWeightDeltaKg <= 0 ? '#10B981' : '#F59E0B' },
             ]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.68}
           >
             {analytics.estimatedWeightDeltaKg > 0
               ? `+${analytics.estimatedWeightDeltaKg}`
               : analytics.estimatedWeightDeltaKg}{' '}
             kg
           </Text>
-          <Text style={styles.kpiSub}>según balance (7700 kcal/kg)</Text>
+          <Text style={styles.kpiSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>según balance (7700 kcal/kg)</Text>
         </View>
       </View>
 
@@ -280,12 +291,15 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
                     ]}
                   />
                 </View>
-                <Text style={styles.barDayLabel}>{d.shortLabel}</Text>
+                <Text style={styles.barDayLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{d.shortLabel}</Text>
                 <Text
                   style={[
                     styles.barNetLabel,
                     { color: d.netBalance <= 0 ? '#10B981' : '#F59E0B' },
                   ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.65}
                 >
                   {d.netBalance > 0 ? `+${d.netBalance}` : d.netBalance}
                 </Text>
@@ -382,29 +396,29 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
 
         <View style={styles.mindfulMetricsGrid}>
           <View style={styles.mindfulMetricCell}>
-            <Text style={styles.mindfulMetricLabel}>Mindfulness total</Text>
-            <Text style={[styles.mindfulMetricValue, { color: '#10B981' }]}>
+            <Text style={styles.mindfulMetricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Mindfulness total</Text>
+            <Text style={[styles.mindfulMetricValue, { color: '#10B981' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
               {totalMindfulMinutes} min
             </Text>
-            <Text style={styles.mindfulMetricSub}>
+            <Text style={styles.mindfulMetricSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
               {mindfulnessSessions.length} sesiones
             </Text>
           </View>
 
           <View style={styles.mindfulMetricCell}>
-            <Text style={styles.mindfulMetricLabel}>Hambre física</Text>
-            <Text style={[styles.mindfulMetricValue, { color: '#38BDF8' }]}>
+            <Text style={styles.mindfulMetricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Hambre física</Text>
+            <Text style={[styles.mindfulMetricValue, { color: '#38BDF8' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
               {mindfulEating.physicalCalories} kcal
             </Text>
-            <Text style={styles.mindfulMetricSub}>etiquetadas</Text>
+            <Text style={styles.mindfulMetricSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>etiquetadas</Text>
           </View>
 
           <View style={styles.mindfulMetricCell}>
-            <Text style={styles.mindfulMetricLabel}>Estrés / Antojo</Text>
-            <Text style={[styles.mindfulMetricValue, { color: '#F59E0B' }]}>
+            <Text style={styles.mindfulMetricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Estrés / Antojo</Text>
+            <Text style={[styles.mindfulMetricValue, { color: '#F59E0B' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
               {mindfulEating.stressCalories} kcal
             </Text>
-            <Text style={styles.mindfulMetricSub}>
+            <Text style={styles.mindfulMetricSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
               {mindfulEating.stressCount} comidas • Saciedad{' '}
               {mindfulEating.avgSatiety !== null ? `${mindfulEating.avgSatiety}/5` : '—'}
             </Text>
@@ -554,7 +568,7 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
                   })
                 }
               >
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
                   <Text style={[styles.goalChipTitle, active && { color: '#020617' }]}>
                     {opt.title}
                   </Text>
@@ -567,6 +581,9 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
                     styles.goalKcalPill,
                     active && { color: '#020617', fontWeight: '900' },
                   ]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.72}
                 >
                   {targetKcal} kcal
                 </Text>
@@ -616,13 +633,25 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
             />
 
             <Text style={styles.fieldLabel}>
-              Gemini API Key (Opcional para Visión IA en fotos de platos)
+              Gemini 3.5 Flash-Lite API Key (Opcional: texto libre y fotos IA)
             </Text>
             <TextInput
               style={styles.input}
               value={apiKeyInput}
               onChangeText={setApiKeyInput}
-              placeholder="AIzaSy... (Si queda vacío usa el motor NLP local offline)"
+              placeholder="AIzaSy... (Vacío = Base verificada + USDA + OpenFoodFacts)"
+              placeholderTextColor="#64748B"
+              secureTextEntry
+            />
+
+            <Text style={styles.fieldLabel}>
+              USDA FoodData Central API Key (Opcional, gratuita 1.000 req/h)
+            </Text>
+            <TextInput
+              style={styles.input}
+              value={usdaKeyInput}
+              onChangeText={setUsdaKeyInput}
+              placeholder="Vacío = usa DEMO_KEY (o clave propia de fdc.nal.usda.gov)"
               placeholderTextColor="#64748B"
               secureTextEntry
             />
@@ -801,10 +830,13 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   kpiCard: {
-    width: '48%',
+    flexBasis: '47%',
+    flexGrow: 1,
+    minWidth: 0,
+    overflow: 'hidden',
     backgroundColor: '#0F172A',
     borderRadius: 16,
-    padding: 14,
+    padding: 13,
     borderWidth: 1,
     borderColor: '#1E293B',
   },
@@ -812,11 +844,12 @@ const styles = StyleSheet.create({
     color: COLORS.textMuted,
     fontSize: 10,
     fontWeight: '700',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
   kpiValue: {
     fontSize: 20,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
     marginTop: 4,
   },
   kpiSub: {
@@ -876,6 +909,8 @@ const styles = StyleSheet.create({
   barGroup: {
     alignItems: 'center',
     flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 1,
   },
   barPair: {
     flexDirection: 'row',
@@ -1100,6 +1135,8 @@ const styles = StyleSheet.create({
   },
   mindfulMetricCell: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
     backgroundColor: '#020617',
     borderRadius: 12,
     padding: 10,
@@ -1113,6 +1150,7 @@ const styles = StyleSheet.create({
   mindfulMetricValue: {
     fontSize: 15,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
     marginTop: 4,
   },
   mindfulMetricSub: {
@@ -1173,6 +1211,8 @@ const styles = StyleSheet.create({
     color: COLORS.info,
     fontSize: 13,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
     marginLeft: 8,
+    flexShrink: 0,
   },
 });

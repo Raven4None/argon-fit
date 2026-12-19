@@ -1,15 +1,37 @@
+import {
+  CORE_FOODS_DATABASE,
+  CoreFoodReference,
+  findBestCoreFoodMatch,
+  normalizeFoodText,
+  searchCoreFoods,
+} from '../data/coreFoodsDatabase';
+
+export type NutritionSourceBadge =
+  | 'local_staple'
+  | 'usda_verified'
+  | 'openfoodfacts'
+  | 'unmatched';
+
 export interface ParsedFoodItem {
   name: string;
   portionDesc: string;
+  grams: number;
   calories: number;
   proteinG: number;
   carbsG: number;
   fatG: number;
+  kcalPer100g?: number;
+  proteinPer100g?: number;
+  carbsPer100g?: number;
+  fatPer100g?: number;
+  sourceBadge: NutritionSourceBadge;
+  sourceLabel: string;
+  unmatchedQuery?: string;
   barcode?: string;
 }
 
-interface LocalFoodReference {
-  keywords: string[];
+export interface QuickAccessFood {
+  id: string;
   name: string;
   unitLabel: string;
   gramsPerUnit: number;
@@ -17,394 +39,770 @@ interface LocalFoodReference {
   proteinPerUnit: number;
   carbsPerUnit: number;
   fatPerUnit: number;
+  kcalPer100g: number;
+  proteinPer100g: number;
+  carbsPer100g: number;
+  fatPer100g: number;
+}
+
+const PRIMARY_GEMINI_MODEL =
+  (process.env.EXPO_PUBLIC_GEMINI_MODEL || '').trim() || 'gemini-3.5-flash-lite';
+const FALLBACK_GEMINI_MODEL = 'gemini-flash-lite-latest';
+const USDA_SEARCH_URL = 'https://api.nal.usda.gov/fdc/v1/foods/search';
+
+const usdaCache = new Map<string, UsdaFoodPer100g | null>();
+
+interface UsdaFoodPer100g {
+  description: string;
+  kcalPer100g: number;
+  proteinPer100g: number;
+  carbsPer100g: number;
+  fatPer100g: number;
+  dataType?: string;
+}
+
+interface GeminiRawIngredient {
+  nameEs: string;
+  usdaQueryEn: string;
+  grams: number;
+  portionDesc: string;
+}
+
+function round1(val: number): number {
+  return Math.round(val * 10) / 10;
+}
+
+function scaleFromPer100g(
+  per100: {
+    kcalPer100g: number;
+    proteinPer100g: number;
+    carbsPer100g: number;
+    fatPer100g: number;
+  },
+  grams: number
+) {
+  const safeGrams = Math.max(0, grams);
+  const ratio = safeGrams / 100;
+  return {
+    calories: Math.round(per100.kcalPer100g * ratio),
+    proteinG: Math.round(per100.proteinPer100g * ratio),
+    carbsG: Math.round(per100.carbsPer100g * ratio),
+    fatG: Math.round(per100.fatPer100g * ratio),
+  };
+}
+
+function mapCoreFoodToParsed(
+  food: CoreFoodReference,
+  grams: number,
+  sourceLabel: string,
+  portionDesc?: string
+): ParsedFoodItem {
+  const safeGrams = Math.max(1, Math.round(grams));
+  const scaled = scaleFromPer100g(food, safeGrams);
+  return {
+    name: food.name,
+    portionDesc: portionDesc || `${safeGrams}g`,
+    grams: safeGrams,
+    ...scaled,
+    kcalPer100g: food.kcalPer100g,
+    proteinPer100g: food.proteinPer100g,
+    carbsPer100g: food.carbsPer100g,
+    fatPer100g: food.fatPer100g,
+    sourceBadge: 'local_staple',
+    sourceLabel,
+  };
 }
 
 /**
- * Base de datos local de alimentos cotidianos y regionales para respuesta instantánea (0ms, offline)
+ * Alimentos de acceso rápido (1 toque) derivados de la base real verificada.
  */
-export const LOCAL_FOOD_DATABASE: LocalFoodReference[] = [
-  {
-    keywords: ['huevo', 'huevos', 'egg'],
-    name: 'Huevo entero',
-    unitLabel: 'unidad (55g)',
-    gramsPerUnit: 55,
-    caloriesPerUnit: 78,
-    proteinPerUnit: 6.5,
-    carbsPerUnit: 0.6,
-    fatPerUnit: 5.3,
-  },
-  {
-    keywords: ['empanada de carne', 'empanadas de carne', 'empanada', 'empanadas'],
-    name: 'Empanada de carne al horno',
-    unitLabel: 'unidad (110g)',
-    gramsPerUnit: 110,
-    caloriesPerUnit: 265,
-    proteinPerUnit: 11,
-    carbsPerUnit: 26,
-    fatPerUnit: 13,
-  },
-  {
-    keywords: ['empanada de pollo', 'empanadas de pollo'],
-    name: 'Empanada de pollo',
-    unitLabel: 'unidad (110g)',
-    gramsPerUnit: 110,
-    caloriesPerUnit: 240,
-    proteinPerUnit: 13,
-    carbsPerUnit: 25,
-    fatPerUnit: 9.5,
-  },
-  {
-    keywords: ['pechuga', 'pollo', 'pechuga de pollo'],
-    name: 'Pechuga de pollo a la plancha',
-    unitLabel: 'porción (150g)',
-    gramsPerUnit: 150,
-    caloriesPerUnit: 248,
-    proteinPerUnit: 46,
-    carbsPerUnit: 0,
-    fatPerUnit: 5.4,
-  },
-  {
-    keywords: ['carne', 'bife', 'asado', 'vacio', 'lomo'],
-    name: 'Bife de carne vacuna magra',
-    unitLabel: 'porción (180g)',
-    gramsPerUnit: 180,
-    caloriesPerUnit: 340,
-    proteinPerUnit: 48,
-    carbsPerUnit: 0,
-    fatPerUnit: 15,
-  },
-  {
-    keywords: ['milanesa', 'milanesas'],
-    name: 'Milanesa al horno',
-    unitLabel: 'unidad mediana (150g)',
-    gramsPerUnit: 150,
-    caloriesPerUnit: 310,
-    proteinPerUnit: 29,
-    carbsPerUnit: 18,
-    fatPerUnit: 13,
-  },
-  {
-    keywords: ['arroz', 'arroz blanco', 'arroz integral'],
-    name: 'Arroz cocido',
-    unitLabel: 'taza / porción (150g)',
-    gramsPerUnit: 150,
-    caloriesPerUnit: 195,
-    proteinPerUnit: 4.2,
-    carbsPerUnit: 42,
-    fatPerUnit: 0.5,
-  },
-  {
-    keywords: ['avena', 'oatmeal'],
-    name: 'Avena arrollada',
-    unitLabel: 'porción (60g)',
-    gramsPerUnit: 60,
-    caloriesPerUnit: 228,
-    proteinPerUnit: 8,
-    carbsPerUnit: 39,
-    fatPerUnit: 4.2,
-  },
-  {
-    keywords: ['tostada', 'tostadas', 'pan integral', 'pan'],
-    name: 'Tostada de pan integral',
-    unitLabel: 'rebanada (35g)',
-    gramsPerUnit: 35,
-    caloriesPerUnit: 88,
-    proteinPerUnit: 3.8,
-    carbsPerUnit: 15,
-    fatPerUnit: 1.2,
-  },
-  {
-    keywords: ['manzana', 'manzanas'],
-    name: 'Manzana fresca',
-    unitLabel: 'unidad mediana (180g)',
-    gramsPerUnit: 180,
-    caloriesPerUnit: 95,
-    proteinPerUnit: 0.5,
-    carbsPerUnit: 25,
-    fatPerUnit: 0.3,
-  },
-  {
-    keywords: ['banana', 'bananas', 'platano'],
-    name: 'Banana mediana',
-    unitLabel: 'unidad (120g)',
-    gramsPerUnit: 120,
-    caloriesPerUnit: 105,
-    proteinPerUnit: 1.3,
-    carbsPerUnit: 27,
-    fatPerUnit: 0.4,
-  },
-  {
-    keywords: ['cafe con leche', 'café con leche', 'latte', 'cortado'],
-    name: 'Café con leche descremada',
-    unitLabel: 'taza (240ml)',
-    gramsPerUnit: 240,
-    caloriesPerUnit: 90,
-    proteinPerUnit: 6.5,
-    carbsPerUnit: 9.5,
-    fatPerUnit: 2.8,
-  },
-  {
-    keywords: ['proteina', 'proteína', 'whey', 'scoop', 'batido'],
-    name: 'Whey Protein (1 scoop)',
-    unitLabel: 'scoop (30g)',
-    gramsPerUnit: 30,
-    caloriesPerUnit: 120,
-    proteinPerUnit: 24,
-    carbsPerUnit: 2.5,
-    fatPerUnit: 1.5,
-  },
-  {
-    keywords: ['palta', 'aguacate'],
-    name: 'Palta / Aguacate',
-    unitLabel: 'media unidad (80g)',
-    gramsPerUnit: 80,
-    caloriesPerUnit: 128,
-    proteinPerUnit: 1.6,
-    carbsPerUnit: 6.8,
-    fatPerUnit: 11.8,
-  },
-  {
-    keywords: ['yogur', 'yogurt', 'yogur griego'],
-    name: 'Yogur Griego Natural',
-    unitLabel: 'pote (170g)',
-    gramsPerUnit: 170,
-    caloriesPerUnit: 145,
-    proteinPerUnit: 16,
-    carbsPerUnit: 7,
-    fatPerUnit: 5,
-  },
-  {
-    keywords: ['fideos', 'pasta', 'tallarines'],
-    name: 'Pasta cocida',
-    unitLabel: 'plato (200g)',
-    gramsPerUnit: 200,
-    caloriesPerUnit: 310,
-    proteinPerUnit: 11,
-    carbsPerUnit: 61,
-    fatPerUnit: 1.8,
-  },
-  {
-    keywords: ['atun', 'atún', 'lata de atun'],
-    name: 'Lata de Atún al natural',
-    unitLabel: 'lata escurrida (120g)',
-    gramsPerUnit: 120,
-    caloriesPerUnit: 132,
-    proteinPerUnit: 30,
-    carbsPerUnit: 0,
-    fatPerUnit: 1.2,
-  },
-  {
-    keywords: ['pizza', 'porcion de pizza', 'porciones de pizza'],
-    name: 'Pizza de Muzzarella',
-    unitLabel: 'porción (100g)',
-    gramsPerUnit: 100,
-    caloriesPerUnit: 268,
-    proteinPerUnit: 11.5,
-    carbsPerUnit: 29,
-    fatPerUnit: 11.5,
-  },
-];
+export const QUICK_ACCESS_FOODS: QuickAccessFood[] = CORE_FOODS_DATABASE.filter(
+  (f) => f.quickAccess
+).map((f) => {
+  const ratio = f.defaultUnitGrams / 100;
+  return {
+    id: f.id,
+    name: f.name,
+    unitLabel: f.defaultUnitLabel,
+    gramsPerUnit: f.defaultUnitGrams,
+    caloriesPerUnit: Math.round(f.kcalPer100g * ratio),
+    proteinPerUnit: round1(f.proteinPer100g * ratio),
+    carbsPerUnit: round1(f.carbsPer100g * ratio),
+    fatPerUnit: round1(f.fatPer100g * ratio),
+    kcalPer100g: f.kcalPer100g,
+    proteinPer100g: f.proteinPer100g,
+    carbsPer100g: f.carbsPer100g,
+    fatPer100g: f.fatPer100g,
+  };
+});
+
+// Alias de compatibilidad hacia atrás para cualquier consumidor previo
+export const LOCAL_FOOD_DATABASE = QUICK_ACCESS_FOODS;
 
 /**
- * Analiza texto natural como "2 empanadas de carne, 1 manzana y un café con leche"
- * Si hay API Key de Gemini configurada, consulta Gemini 2.5 Flash; de lo contrario usa el motor NLP local instantáneo.
+ * Recalcula calorías y macros en vivo al editar los gramos en la vista previa.
+ */
+export function recalculateItemForGrams(item: ParsedFoodItem, newGrams: number): ParsedFoodItem {
+  const safeGrams = Math.max(0, Math.round(newGrams));
+  if (
+    item.sourceBadge === 'unmatched' ||
+    typeof item.kcalPer100g !== 'number' ||
+    item.kcalPer100g < 0
+  ) {
+    return {
+      ...item,
+      grams: safeGrams,
+      portionDesc: `${safeGrams}g`,
+    };
+  }
+
+  const scaled = scaleFromPer100g(
+    {
+      kcalPer100g: item.kcalPer100g,
+      proteinPer100g: item.proteinPer100g || 0,
+      carbsPer100g: item.carbsPer100g || 0,
+      fatPer100g: item.fatPer100g || 0,
+    },
+    safeGrams
+  );
+
+  return {
+    ...item,
+    grams: safeGrams,
+    portionDesc: `${safeGrams}g`,
+    ...scaled,
+  };
+}
+
+function getEffectiveUsdaApiKey(usdaApiKey?: string): string {
+  return (
+    usdaApiKey?.trim() ||
+    (process.env.EXPO_PUBLIC_USDA_API_KEY || '').trim() ||
+    'DEMO_KEY'
+  );
+}
+
+function extractUsdaNutrient(nutrients: any[], nutrientIds: number[], fallbackNames: string[]): number {
+  if (!Array.isArray(nutrients)) return 0;
+
+  // Priorizar kcal (1008) sobre kJ (1062)
+  for (const id of nutrientIds) {
+    const found = nutrients.find((n) => n?.nutrientId === id);
+    if (found && typeof found.value === 'number' && !Number.isNaN(found.value)) {
+      return found.value;
+    }
+  }
+
+  for (const name of fallbackNames) {
+    const found = nutrients.find((n) => {
+      const nName = String(n?.nutrientName || '').toLowerCase();
+      const unit = String(n?.unitName || '').toUpperCase();
+      if (name === 'energy' && unit === 'KJ') return false;
+      return nName.includes(name);
+    });
+    if (found && typeof found.value === 'number' && !Number.isNaN(found.value)) {
+      return found.value;
+    }
+  }
+
+  return 0;
+}
+
+function parseUsdaFoodRecord(rawFood: any): UsdaFoodPer100g | null {
+  if (!rawFood || !rawFood.description) return null;
+  const nutrients = rawFood.foodNutrients || [];
+
+  let kcal = extractUsdaNutrient(nutrients, [1008, 2047, 2048], ['energy']);
+  // Si no hay kcal directa, intentar convertir desde kJ (1062)
+  if (!kcal || kcal <= 0) {
+    const kj = extractUsdaNutrient(nutrients, [1062], []);
+    if (kj > 0) kcal = kj / 4.184;
+  }
+
+  const protein = extractUsdaNutrient(nutrients, [1003], ['protein']);
+  const carbs = extractUsdaNutrient(nutrients, [1005], ['carbohydrate']);
+  const fat = extractUsdaNutrient(nutrients, [1004], ['total lipid']);
+
+  if (!kcal || kcal <= 0) return null;
+
+  return {
+    description: String(rawFood.description),
+    kcalPer100g: round1(kcal),
+    proteinPer100g: round1(protein),
+    carbsPer100g: round1(carbs),
+    fatPer100g: round1(fat),
+    dataType: rawFood.dataType ? String(rawFood.dataType) : undefined,
+  };
+}
+
+/**
+ * Consulta un alimento en USDA FoodData Central (Foundation / SR Legacy / Survey).
+ * Usa caché en memoria para minimizar peticiones durante la sesión.
+ */
+export async function lookupUsdaFood(
+  query: string,
+  usdaApiKey?: string
+): Promise<UsdaFoodPer100g | null> {
+  const cleanQuery = query.trim();
+  if (!cleanQuery) return null;
+
+  const cacheKey = normalizeFoodText(cleanQuery);
+  if (usdaCache.has(cacheKey)) {
+    return usdaCache.get(cacheKey) || null;
+  }
+
+  try {
+    const key = getEffectiveUsdaApiKey(usdaApiKey);
+    const params = new URLSearchParams({
+      query: cleanQuery,
+      dataType: 'Foundation,SR Legacy,Survey (FNDDS)',
+      pageSize: '5',
+      api_key: key,
+    });
+    const res = await fetch(`${USDA_SEARCH_URL}?${params.toString()}`);
+    if (!res.ok) {
+      usdaCache.set(cacheKey, null);
+      return null;
+    }
+
+    const data = await res.json();
+    const foods = Array.isArray(data?.foods) ? data.foods : [];
+    for (const candidate of foods) {
+      const parsed = parseUsdaFoodRecord(candidate);
+      if (parsed) {
+        usdaCache.set(cacheKey, parsed);
+        return parsed;
+      }
+    }
+
+    usdaCache.set(cacheKey, null);
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Busca varios alimentos reales en USDA FoodData Central (para la pestaña Buscador).
+ */
+export async function searchUsdaFoods(
+  query: string,
+  usdaApiKey?: string
+): Promise<ParsedFoodItem[]> {
+  const cleanQuery = query.trim();
+  if (!cleanQuery) return [];
+
+  try {
+    const key = getEffectiveUsdaApiKey(usdaApiKey);
+    const params = new URLSearchParams({
+      query: cleanQuery,
+      dataType: 'Foundation,SR Legacy,Survey (FNDDS)',
+      pageSize: '6',
+      api_key: key,
+    });
+    const res = await fetch(`${USDA_SEARCH_URL}?${params.toString()}`);
+    if (!res.ok) return [];
+
+    const data = await res.json();
+    const foods = Array.isArray(data?.foods) ? data.foods : [];
+    const results: ParsedFoodItem[] = [];
+
+    for (const raw of foods) {
+      const parsed = parseUsdaFoodRecord(raw);
+      if (!parsed) continue;
+      const scaled = scaleFromPer100g(parsed, 100);
+      results.push({
+        name: parsed.description,
+        portionDesc: '100g',
+        grams: 100,
+        ...scaled,
+        kcalPer100g: parsed.kcalPer100g,
+        proteinPer100g: parsed.proteinPer100g,
+        carbsPer100g: parsed.carbsPer100g,
+        fatPer100g: parsed.fatPer100g,
+        sourceBadge: 'usda_verified',
+        sourceLabel: 'USDA FDC',
+      });
+    }
+
+    return results;
+  } catch {
+    return [];
+  }
+}
+
+async function fetchGeminiModel(
+  model: string,
+  apiKey: string,
+  parts: any[]
+): Promise<{ status: number; rawText?: string; errorText?: string }> {
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+      apiKey
+    )}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature: 0.1,
+        },
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => '');
+    return { status: response.status, errorText };
+  }
+
+  const data = await response.json();
+  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  return { status: response.status, rawText };
+}
+
+function parseGeminiIngredientArray(rawText: string): GeminiRawIngredient[] | null {
+  const jsonMatch = rawText.match(/\[[\s\S]*\]/);
+  if (!jsonMatch) return null;
+
+  const parsed = JSON.parse(jsonMatch[0]);
+  if (!Array.isArray(parsed) || parsed.length === 0) return null;
+
+  return parsed.map((item) => {
+    const rawGrams = Number(item.grams);
+    const hasValidGrams = Number.isFinite(rawGrams) && rawGrams > 0;
+    const grams = hasValidGrams ? Math.round(rawGrams) : 100;
+    return {
+      nameEs: String(item.nameEs || item.name || 'Alimento'),
+      usdaQueryEn: String(item.usdaQueryEn || item.nameEs || item.name || ''),
+      grams,
+      portionDesc: String(
+        item.portionDesc || (hasValidGrams ? `${grams}g` : '100g (ajustar peso)')
+      ),
+    };
+  });
+}
+
+/**
+ * Invoca Gemini 3.5 Flash-Lite con salida JSON estructurada.
+ * Si el modelo fijado devuelve 404 o error de deprecación, reintenta una vez con gemini-flash-lite-latest.
+ */
+async function callGeminiStructured(
+  apiKey: string,
+  parts: any[]
+): Promise<GeminiRawIngredient[] | null> {
+  const cleanKey = apiKey.trim();
+  if (cleanKey.length <= 10) return null;
+
+  try {
+    let result = await fetchGeminiModel(PRIMARY_GEMINI_MODEL, cleanKey, parts);
+    const shouldFallback =
+      result.status === 404 ||
+      (result.status === 400 &&
+        /not found|deprecated|no longer available|model/i.test(result.errorText || ''));
+
+    if (shouldFallback && PRIMARY_GEMINI_MODEL !== FALLBACK_GEMINI_MODEL) {
+      result = await fetchGeminiModel(FALLBACK_GEMINI_MODEL, cleanKey, parts);
+    }
+
+    if (!result.rawText) return null;
+    return parseGeminiIngredientArray(result.rawText);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Corrobora cada ingrediente extraído por Gemini 3.5 ESTRICTAMENTE contra bases reales:
+ * 1) Base local verificada (0ms, $0)
+ * 2) USDA FoodData Central (datos reales de laboratorio)
+ * 3) OpenFoodFacts (productos reales)
+ * Si ninguna fuente real coincide, devuelve 'unmatched' (0 kcal). JAMÁS se inventan valores.
+ */
+async function corroborateIngredient(
+  item: GeminiRawIngredient,
+  usdaApiKey?: string
+): Promise<ParsedFoodItem> {
+  const grams = Math.max(1, Math.round(item.grams || 100));
+
+  // 1. Corroboración local instantánea
+  const localMatch =
+    findBestCoreFoodMatch(item.nameEs) || findBestCoreFoodMatch(item.usdaQueryEn);
+  if (localMatch) {
+    return mapCoreFoodToParsed(
+      localMatch,
+      grams,
+      'Gemini 3.5 + Base verificada',
+      item.portionDesc || `${grams}g`
+    );
+  }
+
+  // 2. Corroboración remota con USDA FoodData Central
+  const usdaQuery = item.usdaQueryEn.trim() || item.nameEs.trim();
+  const usdaMatch = await lookupUsdaFood(usdaQuery, usdaApiKey);
+  if (usdaMatch) {
+    const scaled = scaleFromPer100g(usdaMatch, grams);
+    return {
+      name: item.nameEs,
+      portionDesc: item.portionDesc || `${grams}g`,
+      grams,
+      ...scaled,
+      kcalPer100g: usdaMatch.kcalPer100g,
+      proteinPer100g: usdaMatch.proteinPer100g,
+      carbsPer100g: usdaMatch.carbsPer100g,
+      fatPer100g: usdaMatch.fatPer100g,
+      sourceBadge: 'usda_verified',
+      sourceLabel: 'Gemini 3.5 + USDA',
+    };
+  }
+
+  // 3. Corroboración remota con OpenFoodFacts
+  const offMatch = await lookupSingleOpenFoodFacts(item.nameEs);
+  if (offMatch) {
+    const scaled = scaleFromPer100g(offMatch, grams);
+    return {
+      name: offMatch.name,
+      portionDesc: item.portionDesc || `${grams}g`,
+      grams,
+      ...scaled,
+      kcalPer100g: offMatch.kcalPer100g,
+      proteinPer100g: offMatch.proteinPer100g,
+      carbsPer100g: offMatch.carbsPer100g,
+      fatPer100g: offMatch.fatPer100g,
+      sourceBadge: 'openfoodfacts',
+      sourceLabel: 'Gemini 3.5 + OpenFoodFacts',
+      barcode: offMatch.barcode,
+    };
+  }
+
+  // 4. Sin datos verificados: preferimos no dar respuesta antes que inventar calorías
+  return {
+    name: item.nameEs,
+    portionDesc: item.portionDesc || `${grams}g`,
+    grams,
+    calories: 0,
+    proteinG: 0,
+    carbsG: 0,
+    fatG: 0,
+    sourceBadge: 'unmatched',
+    sourceLabel: 'Sin datos verificados',
+    unmatchedQuery: item.nameEs,
+  };
+}
+
+interface ParsedSegment {
+  cleanedName: string;
+  explicitGrams?: number;
+  unitKind?: 'tablespoon' | 'teaspoon' | 'cup' | 'slice';
+  multiplier: number;
+}
+
+const WORD_NUMBERS: Record<string, number> = {
+  media: 0.5,
+  medio: 0.5,
+  un: 1,
+  una: 1,
+  uno: 1,
+  dos: 2,
+  tres: 3,
+  cuatro: 4,
+  cinco: 5,
+  seis: 6,
+};
+
+function parseNaturalSegment(segment: string): ParsedSegment {
+  const norm = normalizeFoodText(segment);
+  let working = norm;
+  let explicitGrams: number | undefined;
+  let unitKind: ParsedSegment['unitKind'];
+  let multiplier = 1;
+
+  // 1. Gramos / kilos / mililitros explícitos (ej: "200gr de tomate", "1.5 kg de papa", "250ml de leche")
+  const weightMatch = working.match(/\b(\d+(?:\.\d+)?)\s*(kg|kilo|kilos|g|gr|grs|gramo|gramos|ml|cc)\b/);
+  if (weightMatch) {
+    const qty = parseFloat(weightMatch[1]);
+    const unit = weightMatch[2];
+    explicitGrams = unit === 'kg' || unit === 'kilo' || unit === 'kilos' ? qty * 1000 : qty;
+    working = working.replace(weightMatch[0], ' ');
+  } else {
+    // Detectar decimal con coma en segmento original (ej. "1,5 kg")
+    const commaMatch = segment.toLowerCase().match(/\b(\d+,\d+)\s*(kg|kilo|kilos|g|gr|grs|gramo|gramos|ml|cc)\b/);
+    if (commaMatch) {
+      const qty = parseFloat(commaMatch[1].replace(',', '.'));
+      const unit = commaMatch[2];
+      explicitGrams = unit === 'kg' || unit === 'kilo' || unit === 'kilos' ? qty * 1000 : qty;
+      working = working.replace(normalizeFoodText(commaMatch[0]), ' ');
+    }
+  }
+
+  // 2. Medidas caseras (cucharadas, cucharaditas, tazas, rebanadas/fetas)
+  const householdMatch = working.match(
+    /\b(\d+(?:\.\d+)?|media|medio|un|una|uno|dos|tres|cuatro|cinco|seis)?\s*(cucharadas|cucharada|cdas|cda|cucharaditas|cucharadita|cditas|cdita|tazas|taza|rebanadas|rebanada|fetas|feta)\b/
+  );
+  if (householdMatch && !explicitGrams) {
+    const rawQty = householdMatch[1];
+    if (rawQty) {
+      multiplier = WORD_NUMBERS[rawQty] ?? (parseFloat(rawQty) || 1);
+    }
+    const unitWord = householdMatch[2];
+    if (unitWord.startsWith('cucharadit') || unitWord.startsWith('cdit')) {
+      unitKind = 'teaspoon';
+    } else if (unitWord.startsWith('cucharad') || unitWord.startsWith('cda')) {
+      unitKind = 'tablespoon';
+    } else if (unitWord.startsWith('taza')) {
+      unitKind = 'cup';
+    } else if (unitWord.startsWith('rebanada') || unitWord.startsWith('feta')) {
+      unitKind = 'slice';
+    }
+    working = working.replace(householdMatch[0], ' ');
+  } else if (!explicitGrams) {
+    // 3. Multiplicador numérico o en palabras al inicio ("2 huevos", "media palta")
+    const leadingQty = working.match(/^(media|medio|un|una|uno|dos|tres|cuatro|cinco|seis|\d+(?:\.\d+)?)\b/);
+    if (leadingQty) {
+      const token = leadingQty[1];
+      multiplier = WORD_NUMBERS[token] ?? (parseFloat(token) || 1);
+      working = working.replace(leadingQty[0], ' ');
+    }
+  }
+
+  // Limpiar preposiciones sobrantes ("de tomate" -> "tomate")
+  const cleanedName = working
+    .replace(/^(?:de|del|la|el|los|las|al)\s+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return {
+    cleanedName: cleanedName || norm,
+    explicitGrams,
+    unitKind,
+    multiplier,
+  };
+}
+
+function resolveSegmentGrams(
+  parsed: ParsedSegment,
+  food?: CoreFoodReference
+): number {
+  if (parsed.explicitGrams && parsed.explicitGrams > 0) {
+    return Math.round(parsed.explicitGrams);
+  }
+  if (parsed.unitKind === 'tablespoon') return Math.round(14 * parsed.multiplier);
+  if (parsed.unitKind === 'teaspoon') return Math.round(5 * parsed.multiplier);
+  if (parsed.unitKind === 'cup') return Math.round(200 * parsed.multiplier);
+  if (parsed.unitKind === 'slice') {
+    return Math.round((food?.defaultUnitGrams || 30) * parsed.multiplier);
+  }
+  if (food) {
+    return Math.round(food.defaultUnitGrams * parsed.multiplier);
+  }
+  return 100;
+}
+
+/**
+ * Busca el mejor producto remoto individual en OpenFoodFacts para un texto corto.
+ */
+async function lookupSingleOpenFoodFacts(query: string): Promise<{
+  name: string;
+  kcalPer100g: number;
+  proteinPer100g: number;
+  carbsPer100g: number;
+  fatPer100g: number;
+  barcode?: string;
+} | null> {
+  try {
+    const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(
+      query
+    )}&search_simple=1&action=process&json=1&page_size=3`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const products = Array.isArray(data?.products) ? data.products : [];
+
+    for (const p of products) {
+      if (!p?.product_name && !p?.product_name_es) continue;
+      const n = p.nutriments || {};
+      const kcal = Number(
+        n['energy-kcal_100g'] || (n['energy_100g'] ? n['energy_100g'] / 4.184 : 0)
+      );
+      if (!kcal || kcal <= 0) continue;
+
+      return {
+        name: `${p.product_name_es || p.product_name}${
+          p.brands ? ` (${String(p.brands).split(',')[0].trim()})` : ''
+        }`,
+        kcalPer100g: round1(kcal),
+        proteinPer100g: round1(Number(n.proteins_100g) || 0),
+        carbsPer100g: round1(Number(n.carbohydrates_100g) || 0),
+        fatPer100g: round1(Number(n.fat_100g) || 0),
+        barcode: p.code ? String(p.code) : undefined,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Analiza texto natural como "200g de tomate, 150g de pechuga de pollo y 1 cucharada de aceite de oliva".
+ * - Con Gemini API Key: Gemini 3.5 Flash-Lite desglosa ingredientes y luego se corroboran con Base local / USDA.
+ * - Sin Gemini API Key: Base local verificada -> USDA FoodData Central -> OpenFoodFacts -> unmatched (sin inventar 220 kcal).
  */
 export async function analyzeFoodByText(
   naturalText: string,
-  geminiApiKey?: string
+  geminiApiKey?: string,
+  usdaApiKey?: string
 ): Promise<ParsedFoodItem[]> {
   const cleanText = naturalText.trim();
   if (!cleanText) return [];
 
   if (geminiApiKey && geminiApiKey.trim().length > 10) {
-    try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey.trim()}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  {
-                    text: `Eres un nutricionista deportivo experto. Analiza la siguiente comida descrita por el usuario: "${cleanText}".
-Devuelve ÚNICAMENTE un arreglo JSON válido (sin bloques markdown) donde cada elemento tenga exactamente las claves:
-[{"name": string, "portionDesc": string, "calories": number, "proteinG": number, "carbsG": number, "fatG": number}]`,
-                  },
-                ],
-              },
-            ],
-          }),
-        }
-      );
+    const prompt = `Eres un extractor de ingredientes para una app de nutrición basada en datos reales. Analiza la comida descrita por el usuario: "${cleanText}".
+Separa cada ingrediente individual y devuelve ÚNICAMENTE un arreglo JSON válido con estas claves exactas:
+[{"nameEs": string, "usdaQueryEn": string, "grams": number, "portionDesc": string}]
+Reglas:
+- NO inventes ni estimes calorías ni macronutrientes (los valores nutricionales se obtienen únicamente de bases verificadas).
+- "usdaQueryEn" debe ser el término simple y preciso en inglés para buscar en USDA FoodData Central (ej: "raw red tomato", "cooked chicken breast", "olive oil").
+- "grams" debe ser el peso numérico en gramos.
+- Si el usuario especifica gramos o medidas caseras, respétalas exactamente.`;
 
-      if (response.ok) {
-        const data = await response.json();
-        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        const jsonMatch = rawText.match(/\[[\s\S]*\]/);
-        if (jsonMatch) {
-          const parsed = JSON.parse(jsonMatch[0]);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed.map((item) => ({
-              name: String(item.name || 'Alimento'),
-              portionDesc: String(item.portionDesc || '1 porción'),
-              calories: Math.round(Number(item.calories) || 0),
-              proteinG: Math.round(Number(item.proteinG) || 0),
-              carbsG: Math.round(Number(item.carbsG) || 0),
-              fatG: Math.round(Number(item.fatG) || 0),
-            }));
-          }
-        }
-      }
-    } catch {
-      // Fallback transparente al motor NLP local si no hay conexión o la key falla
+    const geminiItems = await callGeminiStructured(geminiApiKey, [{ text: prompt }]);
+    if (geminiItems && geminiItems.length > 0) {
+      return Promise.all(geminiItems.map((item) => corroborateIngredient(item, usdaApiKey)));
     }
   }
 
-  // Motor NLP local: separa por ',', ' y ', ' + ', ' con '
+  // Separación natural sin romper ingredientes compuestos como "cafe con leche" o "pan con..."
   const segments = cleanText
-    .toLowerCase()
-    .split(/,|\by\b|\+|\bcon\b|\be\b/)
+    .split(/,|\by\b|\+|\be\b/i)
+    .flatMap((part) => {
+      const lower = normalizeFoodText(part);
+      // Solo dividir por " con " si no es un término conocido entero (ej. "cafe con leche", "jamon y queso")
+      if (lower.includes(' con ') && !findBestCoreFoodMatch(lower)) {
+        return part.split(/\s+con\s+/i);
+      }
+      return [part];
+    })
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const results: ParsedFoodItem[] = [];
+  const results = await Promise.all(
+    segments.map(async (seg): Promise<ParsedFoodItem> => {
+      const parsed = parseNaturalSegment(seg);
+      const localMatch = findBestCoreFoodMatch(parsed.cleanedName);
 
-  for (const seg of segments) {
-    // Detectar gramos explícitos (ej. "200g de pollo")
-    const gramsMatch = seg.match(/(\d+)\s*(?:g|gr|gramos)\b/);
-    // Detectar cantidad numérica o en palabras (ej. "2 empanadas", "una manzana", "media palta")
-    const qtyMatch = seg.match(/^(\d+(?:\.\d+)?)\b/);
-    let multiplier = 1;
-
-    if (seg.includes('media ') || seg.includes('medio ')) {
-      multiplier = 0.5;
-    } else if (seg.includes('un ') || seg.includes('una ')) {
-      multiplier = 1;
-    } else if (seg.includes('dos ')) {
-      multiplier = 2;
-    } else if (seg.includes('tres ')) {
-      multiplier = 3;
-    } else if (qtyMatch && !gramsMatch) {
-      multiplier = parseFloat(qtyMatch[1]);
-    }
-
-    // Buscar coincidencia más específica en la base local
-    let matchedRef: LocalFoodReference | undefined;
-    for (const ref of LOCAL_FOOD_DATABASE) {
-      if (ref.keywords.some((kw) => seg.includes(kw))) {
-        matchedRef = ref;
-        break;
+      if (localMatch) {
+        const grams = resolveSegmentGrams(parsed, localMatch);
+        const portionDesc =
+          parsed.explicitGrams || parsed.unitKind
+            ? `${grams}g`
+            : `${parsed.multiplier} × ${localMatch.defaultUnitLabel}`;
+        return mapCoreFoodToParsed(localMatch, grams, 'Base verificada', portionDesc);
       }
-    }
 
-    if (matchedRef) {
-      if (gramsMatch) {
-        const grams = parseFloat(gramsMatch[1]);
-        const ratio = grams / matchedRef.gramsPerUnit;
-        results.push({
-          name: matchedRef.name,
-          portionDesc: `${grams}g`,
-          calories: Math.round(matchedRef.caloriesPerUnit * ratio),
-          proteinG: Math.round(matchedRef.proteinPerUnit * ratio),
-          carbsG: Math.round(matchedRef.carbsPerUnit * ratio),
-          fatG: Math.round(matchedRef.fatPerUnit * ratio),
-        });
-      } else {
-        results.push({
-          name: matchedRef.name,
-          portionDesc: `${multiplier} × ${matchedRef.unitLabel}`,
-          calories: Math.round(matchedRef.caloriesPerUnit * multiplier),
-          proteinG: Math.round(matchedRef.proteinPerUnit * multiplier),
-          carbsG: Math.round(matchedRef.carbsPerUnit * multiplier),
-          fatG: Math.round(matchedRef.fatPerUnit * multiplier),
-        });
+      const fallbackGrams = resolveSegmentGrams(parsed);
+
+      // 2. Intentar USDA FoodData Central
+      const usdaMatch = await lookupUsdaFood(parsed.cleanedName, usdaApiKey);
+      if (usdaMatch) {
+        const scaled = scaleFromPer100g(usdaMatch, fallbackGrams);
+        return {
+          name: usdaMatch.description,
+          portionDesc: `${fallbackGrams}g`,
+          grams: fallbackGrams,
+          ...scaled,
+          kcalPer100g: usdaMatch.kcalPer100g,
+          proteinPer100g: usdaMatch.proteinPer100g,
+          carbsPer100g: usdaMatch.carbsPer100g,
+          fatPer100g: usdaMatch.fatPer100g,
+          sourceBadge: 'usda_verified',
+          sourceLabel: 'USDA FDC',
+        };
       }
-    } else {
-      // Estimación inteligente por defecto si escribe algo fuera del diccionario
-      results.push({
-        name: seg.charAt(0).toUpperCase() + seg.slice(1),
-        portionDesc: `${multiplier} porción estimada`,
-        calories: Math.round(220 * multiplier),
-        proteinG: Math.round(12 * multiplier),
-        carbsG: Math.round(24 * multiplier),
-        fatG: Math.round(8 * multiplier),
-      });
-    }
-  }
+
+      // 3. Intentar mejor coincidencia en OpenFoodFacts
+      const offMatch = await lookupSingleOpenFoodFacts(parsed.cleanedName);
+      if (offMatch) {
+        const scaled = scaleFromPer100g(offMatch, fallbackGrams);
+        return {
+          name: offMatch.name,
+          portionDesc: `${fallbackGrams}g`,
+          grams: fallbackGrams,
+          ...scaled,
+          kcalPer100g: offMatch.kcalPer100g,
+          proteinPer100g: offMatch.proteinPer100g,
+          carbsPer100g: offMatch.carbsPer100g,
+          fatPer100g: offMatch.fatPer100g,
+          sourceBadge: 'openfoodfacts',
+          sourceLabel: 'OpenFoodFacts',
+          barcode: offMatch.barcode,
+        };
+      }
+
+      // 4. CERO mockups: no inventar 220 kcal. Marcar explícitamente como no encontrado.
+      const displayName =
+        parsed.cleanedName.charAt(0).toUpperCase() + parsed.cleanedName.slice(1);
+      return {
+        name: displayName,
+        portionDesc: `${fallbackGrams}g`,
+        grams: fallbackGrams,
+        calories: 0,
+        proteinG: 0,
+        carbsG: 0,
+        fatG: 0,
+        sourceBadge: 'unmatched',
+        sourceLabel: 'No encontrado',
+        unmatchedQuery: parsed.cleanedName,
+      };
+    })
+  );
 
   return results;
 }
 
 /**
- * Analiza una foto de comida (con Gemini Vision si tiene API Key, o asistente guiado de reconocimiento)
+ * Analiza una foto de comida con Gemini 3.5 Flash-Lite Vision y corrobora cada ingrediente
+ * detectado contra la base local verificada y USDA FoodData Central.
  */
 export async function analyzeFoodByPhoto(
   base64Image: string | undefined,
   hintText: string,
-  geminiApiKey?: string
+  geminiApiKey?: string,
+  usdaApiKey?: string
 ): Promise<ParsedFoodItem[]> {
   if (geminiApiKey && geminiApiKey.trim().length > 10 && base64Image) {
-    try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey.trim()}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  {
-                    text: `Analiza esta foto de comida${hintText ? ` (${hintText})` : ''}. Devuelve ÚNICAMENTE un arreglo JSON válido con los alimentos detectados y sus calorías/macros estimados:
-[{"name": string, "portionDesc": string, "calories": number, "proteinG": number, "carbsG": number, "fatG": number}]`,
-                  },
-                  {
-                    inlineData: {
-                      mimeType: 'image/jpeg',
-                      data: base64Image,
-                    },
-                  },
-                ],
-              },
-            ],
-          }),
-        }
-      );
+    const prompt = `Analiza esta foto de comida${hintText ? ` (contexto del usuario: "${hintText}")` : ''}.
+Identifica cada ingrediente visible y su peso aproximado en gramos. Devuelve ÚNICAMENTE un arreglo JSON válido con estas claves exactas:
+[{"nameEs": string, "usdaQueryEn": string, "grams": number, "portionDesc": string}]
+Regla estricta: NO inventes ni devuelvas calorías ni macronutrientes; solo identifica los ingredientes para corroborarlos contra bases nutricionales reales.`;
 
-      if (response.ok) {
-        const data = await response.json();
-        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        const jsonMatch = rawText.match(/\[[\s\S]*\]/);
-        if (jsonMatch) {
-          const parsed = JSON.parse(jsonMatch[0]);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            return parsed.map((item) => ({
-              name: String(item.name || 'Plato detectado'),
-              portionDesc: String(item.portionDesc || '1 plato'),
-              calories: Math.round(Number(item.calories) || 0),
-              proteinG: Math.round(Number(item.proteinG) || 0),
-              carbsG: Math.round(Number(item.carbsG) || 0),
-              fatG: Math.round(Number(item.fatG) || 0),
-            }));
-          }
-        }
-      }
-    } catch {
-      // Fallback si falla la red
+    const geminiItems = await callGeminiStructured(geminiApiKey, [
+      { text: prompt },
+      {
+        inlineData: {
+          mimeType: 'image/jpeg',
+          data: base64Image,
+        },
+      },
+    ]);
+
+    if (geminiItems && geminiItems.length > 0) {
+      return Promise.all(geminiItems.map((item) => corroborateIngredient(item, usdaApiKey)));
     }
   }
 
   if (hintText && hintText.trim()) {
-    return analyzeFoodByText(hintText, geminiApiKey);
+    return analyzeFoodByText(hintText, undefined, usdaApiKey);
   }
 
   throw new Error('MISSING_GEMINI_KEY');
 }
 
 /**
- * Consulta un producto por Código de Barras en la API oficial de OpenFoodFacts
+ * Consulta un producto por Código de Barras en la API oficial de OpenFoodFacts.
+ * Si faltan calorías reales, devuelve null en lugar de inventar un valor.
  */
 export async function lookupBarcodeOpenFoodFacts(barcode: string): Promise<ParsedFoodItem | null> {
   const cleanCode = barcode.trim();
@@ -419,33 +817,101 @@ export async function lookupBarcodeOpenFoodFacts(barcode: string): Promise<Parse
     if (data.status !== 1 || !data.product) return null;
 
     const p = data.product;
-    const nutriments = p.nutriments || {};
+    const n = p.nutriments || {};
     const productName =
       p.product_name_es || p.product_name || p.generic_name || `Producto (${cleanCode})`;
-    const brand = p.brands ? ` - ${p.brands.split(',')[0]}` : '';
+    const brand = p.brands ? ` - ${String(p.brands).split(',')[0].trim()}` : '';
 
-    // Preferimos valores por porción si existen; si no, por 100g
-    const hasServing = typeof nutriments['energy-kcal_serving'] === 'number';
-    const calories = Math.round(
-      hasServing
-        ? nutriments['energy-kcal_serving']
-        : nutriments['energy-kcal_100g'] || (nutriments['energy_100g'] || 0) / 4.184 || 150
+    const kcalPer100g = Number(
+      n['energy-kcal_100g'] || (n['energy_100g'] ? n['energy_100g'] / 4.184 : 0)
     );
-    const proteinG = Math.round(
-      hasServing ? nutriments.proteins_serving || 0 : nutriments.proteins_100g || 0
-    );
-    const carbsG = Math.round(
-      hasServing ? nutriments.carbohydrates_serving || 0 : nutriments.carbohydrates_100g || 0
-    );
-    const fatG = Math.round(hasServing ? nutriments.fat_serving || 0 : nutriments.fat_100g || 0);
+    const hasServing = typeof n['energy-kcal_serving'] === 'number' && n['energy-kcal_serving'] > 0;
+    const servingGramsMatch = String(p.serving_size || '').match(/(\d+(?:[.,]\d+)?)\s*(?:g|ml)/i);
+    const parsedServingGrams = servingGramsMatch
+      ? Math.max(1, Math.round(parseFloat(servingGramsMatch[1].replace(',', '.'))))
+      : undefined;
 
+    if ((!kcalPer100g || kcalPer100g <= 0) && !hasServing) {
+      return null;
+    }
+
+    // Caso 1: Tenemos valores reales por 100g
+    if (kcalPer100g > 0) {
+      const effectiveKcalPer100g = round1(kcalPer100g);
+      const effectiveProteinPer100g = round1(Number(n.proteins_100g) || 0);
+      const effectiveCarbsPer100g = round1(Number(n.carbohydrates_100g) || 0);
+      const effectiveFatPer100g = round1(Number(n.fat_100g) || 0);
+      const grams = hasServing && parsedServingGrams ? parsedServingGrams : 100;
+      const scaled = scaleFromPer100g(
+        {
+          kcalPer100g: effectiveKcalPer100g,
+          proteinPer100g: effectiveProteinPer100g,
+          carbsPer100g: effectiveCarbsPer100g,
+          fatPer100g: effectiveFatPer100g,
+        },
+        grams
+      );
+
+      return {
+        name: `${productName}${brand}`,
+        portionDesc:
+          hasServing && parsedServingGrams
+            ? `1 porción (${p.serving_size || `${grams}g`})`
+            : '100g',
+        grams,
+        ...scaled,
+        kcalPer100g: effectiveKcalPer100g,
+        proteinPer100g: effectiveProteinPer100g,
+        carbsPer100g: effectiveCarbsPer100g,
+        fatPer100g: effectiveFatPer100g,
+        sourceBadge: 'openfoodfacts',
+        sourceLabel: 'OpenFoodFacts',
+        barcode: cleanCode,
+      };
+    }
+
+    // Caso 2: Solo hay valores por porción y SÍ conocemos los gramos de la porción
+    if (parsedServingGrams) {
+      const effectiveKcalPer100g = round1((n['energy-kcal_serving'] * 100) / parsedServingGrams);
+      const effectiveProteinPer100g = round1(
+        ((Number(n.proteins_serving) || 0) * 100) / parsedServingGrams
+      );
+      const effectiveCarbsPer100g = round1(
+        ((Number(n.carbohydrates_serving) || 0) * 100) / parsedServingGrams
+      );
+      const effectiveFatPer100g = round1(
+        ((Number(n.fat_serving) || 0) * 100) / parsedServingGrams
+      );
+      return {
+        name: `${productName}${brand}`,
+        portionDesc: `1 porción (${p.serving_size || `${parsedServingGrams}g`})`,
+        grams: parsedServingGrams,
+        calories: Math.round(n['energy-kcal_serving']),
+        proteinG: Math.round(Number(n.proteins_serving) || 0),
+        carbsG: Math.round(Number(n.carbohydrates_serving) || 0),
+        fatG: Math.round(Number(n.fat_serving) || 0),
+        kcalPer100g: effectiveKcalPer100g,
+        proteinPer100g: effectiveProteinPer100g,
+        carbsPer100g: effectiveCarbsPer100g,
+        fatPer100g: effectiveFatPer100g,
+        sourceBadge: 'openfoodfacts',
+        sourceLabel: 'OpenFoodFacts',
+        barcode: cleanCode,
+      };
+    }
+
+    // Caso 3: Solo hay valores por porción en la etiqueta, SIN peso en gramos conocido.
+    // No inventamos gramos ni tasa por 100g.
     return {
       name: `${productName}${brand}`,
-      portionDesc: hasServing ? `1 porción (${p.serving_size || 'estándar'})` : 'Por cada 100g',
-      calories,
-      proteinG,
-      carbsG,
-      fatG,
+      portionDesc: p.serving_size ? String(p.serving_size) : '1 porción (etiqueta)',
+      grams: 0,
+      calories: Math.round(n['energy-kcal_serving']),
+      proteinG: Math.round(Number(n.proteins_serving) || 0),
+      carbsG: Math.round(Number(n.carbohydrates_serving) || 0),
+      fatG: Math.round(Number(n.fat_serving) || 0),
+      sourceBadge: 'openfoodfacts',
+      sourceLabel: 'OpenFoodFacts',
       barcode: cleanCode,
     };
   } catch {
@@ -454,58 +920,93 @@ export async function lookupBarcodeOpenFoodFacts(barcode: string): Promise<Parse
 }
 
 /**
- * Busca productos por texto en OpenFoodFacts + base de datos local
+ * Búsqueda híbrida unificada: Base local verificada + USDA FoodData Central + OpenFoodFacts.
  */
-export async function searchOpenFoodFacts(query: string): Promise<ParsedFoodItem[]> {
-  const q = query.trim().toLowerCase();
+export async function searchFoodsHybrid(
+  query: string,
+  usdaApiKey?: string
+): Promise<ParsedFoodItem[]> {
+  const q = query.trim();
   if (!q) return [];
 
   // 1. Resultados locales instantáneos
-  const localMatches: ParsedFoodItem[] = LOCAL_FOOD_DATABASE.filter(
-    (item) =>
-      item.name.toLowerCase().includes(q) || item.keywords.some((kw) => kw.includes(q))
-  ).map((item) => ({
-    name: item.name,
-    portionDesc: item.unitLabel,
-    calories: item.caloriesPerUnit,
-    proteinG: item.proteinPerUnit,
-    carbsG: item.carbsPerUnit,
-    fatG: item.fatPerUnit,
-  }));
+  const localMatches: ParsedFoodItem[] = searchCoreFoods(q, 8).map((food) =>
+    mapCoreFoodToParsed(food, food.defaultUnitGrams, 'Base verificada', food.defaultUnitLabel)
+  );
 
-  // 2. Consulta remota a OpenFoodFacts
-  try {
-    const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(
-      q
-    )}&search_simple=1&action=process&json=1&page_size=8`;
-    const res = await fetch(url);
-    if (!res.ok) return localMatches;
-    const data = await res.json();
-    const products = Array.isArray(data.products) ? data.products : [];
+  // 2. Consultas remotas en paralelo: USDA FDC + OpenFoodFacts
+  const [usdaMatches, offMatches] = await Promise.all([
+    searchUsdaFoods(q, usdaApiKey),
+    (async (): Promise<ParsedFoodItem[]> => {
+      try {
+        const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(
+          q
+        )}&search_simple=1&action=process&json=1&page_size=6`;
+        const res = await fetch(url);
+        if (!res.ok) return [];
+        const data = await res.json();
+        const products = Array.isArray(data?.products) ? data.products : [];
 
-    const remoteMatches: ParsedFoodItem[] = products
-      .filter((p: any) => p.product_name || p.product_name_es)
-      .map((p: any) => {
-        const n = p.nutriments || {};
-        const kcal = Math.round(
-          n['energy-kcal_100g'] || (n['energy_100g'] ? n['energy_100g'] / 4.184 : 0)
-        );
-        return {
-          name: `${p.product_name_es || p.product_name}${
-            p.brands ? ` (${p.brands.split(',')[0]})` : ''
-          }`,
-          portionDesc: p.serving_size ? `100g (Porción: ${p.serving_size})` : '100g',
-          calories: kcal,
-          proteinG: Math.round(n.proteins_100g || 0),
-          carbsG: Math.round(n.carbohydrates_100g || 0),
-          fatG: Math.round(n.fat_100g || 0),
-          barcode: p.code,
-        };
-      })
-      .filter((item: ParsedFoodItem) => item.calories > 0);
+        return products
+          .filter((p: any) => p?.product_name || p?.product_name_es)
+          .map((p: any): ParsedFoodItem | null => {
+            const n = p.nutriments || {};
+            const kcalPer100g = Number(
+              n['energy-kcal_100g'] || (n['energy_100g'] ? n['energy_100g'] / 4.184 : 0)
+            );
+            if (!kcalPer100g || kcalPer100g <= 0) return null;
 
-    return [...localMatches, ...remoteMatches];
-  } catch {
-    return localMatches;
+            const proteinPer100g = round1(Number(n.proteins_100g) || 0);
+            const carbsPer100g = round1(Number(n.carbohydrates_100g) || 0);
+            const fatPer100g = round1(Number(n.fat_100g) || 0);
+            const scaled = scaleFromPer100g(
+              { kcalPer100g, proteinPer100g, carbsPer100g, fatPer100g },
+              100
+            );
+
+            return {
+              name: `${p.product_name_es || p.product_name}${
+                p.brands ? ` (${String(p.brands).split(',')[0].trim()})` : ''
+              }`,
+              portionDesc: p.serving_size ? `100g (Porción: ${p.serving_size})` : '100g',
+              grams: 100,
+              ...scaled,
+              kcalPer100g: round1(kcalPer100g),
+              proteinPer100g,
+              carbsPer100g,
+              fatPer100g,
+              sourceBadge: 'openfoodfacts',
+              sourceLabel: 'OpenFoodFacts',
+              barcode: p.code ? String(p.code) : undefined,
+            };
+          })
+          .filter((item: ParsedFoodItem | null): item is ParsedFoodItem => item !== null);
+      } catch {
+        return [];
+      }
+    })(),
+  ]);
+
+  // Deduplicar por nombre normalizado manteniendo prioridad: Base local -> USDA -> OpenFoodFacts
+  const seen = new Set<string>();
+  const combined: ParsedFoodItem[] = [];
+
+  for (const item of [...localMatches, ...usdaMatches, ...offMatches]) {
+    const key = normalizeFoodText(item.name);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    combined.push(item);
   }
+
+  return combined;
+}
+
+/**
+ * Alias de compatibilidad hacia la búsqueda híbrida.
+ */
+export async function searchOpenFoodFacts(
+  query: string,
+  usdaApiKey?: string
+): Promise<ParsedFoodItem[]> {
+  return searchFoodsHybrid(query, usdaApiKey);
 }

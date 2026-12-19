@@ -19,10 +19,12 @@ import { AppTabKey, HungerReason, MealCategory } from '../types';
 import {
   analyzeFoodByPhoto,
   analyzeFoodByText,
-  LOCAL_FOOD_DATABASE,
   lookupBarcodeOpenFoodFacts,
+  NutritionSourceBadge,
   ParsedFoodItem,
-  searchOpenFoodFacts,
+  QUICK_ACCESS_FOODS,
+  recalculateItemForGrams,
+  searchFoodsHybrid,
 } from '../services/nutritionService';
 import { HUNGER_REASON_META } from '../utils/mindfulnessProtocols';
 import { AIConsentModal } from '../components/AIConsentModal';
@@ -31,6 +33,16 @@ import { COLORS, HIT_SLOP } from '../theme/tokens';
 interface NutritionScreenProps {
   onNavigate?: (tab: AppTabKey) => void;
 }
+
+const SOURCE_BADGE_META: Record<
+  NutritionSourceBadge,
+  { color: string; bg: string; icon: any }
+> = {
+  local_staple: { color: '#10B981', bg: '#10B9811F', icon: 'checkmark-circle-outline' },
+  usda_verified: { color: '#38BDF8', bg: '#38BDF81F', icon: 'flask-outline' },
+  openfoodfacts: { color: '#A78BFA', bg: '#A78BFA1F', icon: 'barcode-outline' },
+  unmatched: { color: '#EF4444', bg: '#EF44441F', icon: 'alert-circle-outline' },
+};
 
 export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) => {
   const {
@@ -59,6 +71,7 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
   const [aiInput, setAiInput] = useState('');
   const [aiLoading, setAiLoading] = useState(false);
   const [previewItems, setPreviewItems] = useState<ParsedFoodItem[]>([]);
+  const [previewSource, setPreviewSource] = useState<'ai_text' | 'ai_photo' | 'barcode'>('ai_text');
   const [pendingAiAction, setPendingAiAction] = useState<
     { type: 'text' } | { type: 'photo'; base64?: string } | null
   >(null);
@@ -69,7 +82,7 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
   const [manualBarcode, setManualBarcode] = useState('');
   const [scannerStatus, setScannerStatus] = useState<string | null>(null);
 
-  // Estado para Buscador OpenFoodFacts + Favoritos
+  // Estado para Buscador Híbrido (Base local + USDA + OpenFoodFacts)
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<ParsedFoodItem[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
@@ -78,7 +91,8 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
     if (!aiInput.trim()) return;
     setAiLoading(true);
     try {
-      const items = await analyzeFoodByText(aiInput, apiKeyToUse);
+      const items = await analyzeFoodByText(aiInput, apiKeyToUse, profile.usdaApiKey);
+      setPreviewSource('ai_text');
       setPreviewItems(items);
     } finally {
       setAiLoading(false);
@@ -88,7 +102,8 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
   const runPhotoAnalysis = async (base64?: string, apiKeyToUse?: string) => {
     setAiLoading(true);
     try {
-      const items = await analyzeFoodByPhoto(base64, aiInput, apiKeyToUse);
+      const items = await analyzeFoodByPhoto(base64, aiInput, apiKeyToUse, profile.usdaApiKey);
+      setPreviewSource(base64 && apiKeyToUse ? 'ai_photo' : 'ai_text');
       setPreviewItems(items);
     } catch (err: any) {
       if (err?.message === 'MISSING_GEMINI_KEY') {
@@ -162,13 +177,44 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
   };
 
   const handleConfirmPreview = () => {
-    if (previewItems.length === 0) return;
-    addFoodEntries(previewItems, mealCategory, 'ai_text', {
+    const validItems = previewItems.filter((item) => item.sourceBadge !== 'unmatched');
+    if (validItems.length === 0) {
+      Alert.alert(
+        'Sin alimentos verificados',
+        'No se encontraron datos reales para los alimentos de la vista previa. Úsalos en el Buscador o describe el alimento con otro nombre.'
+      );
+      return;
+    }
+    addFoodEntries(validItems, mealCategory, previewSource, {
       hungerReason: selectedHungerReason,
       satietyScore: selectedSatiety,
     });
     setPreviewItems([]);
     setAiInput('');
+  };
+
+  const handleUpdatePreviewGrams = (idx: number, rawGrams: number) => {
+    setPreviewItems((prev) =>
+      prev.map((item, i) => (i === idx ? recalculateItemForGrams(item, rawGrams) : item))
+    );
+  };
+
+  const handleRemovePreviewItem = (idx: number) => {
+    setPreviewItems((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleSearchUnmatched = async (query: string) => {
+    const clean = query.trim();
+    if (!clean) return;
+    setMode('search');
+    setSearchQuery(clean);
+    setSearchLoading(true);
+    try {
+      const items = await searchFoodsHybrid(clean, profile.usdaApiKey);
+      setSearchResults(items);
+    } finally {
+      setSearchLoading(false);
+    }
   };
 
   const handleBarcodeLookup = async (code: string) => {
@@ -178,11 +224,12 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
     try {
       const item = await lookupBarcodeOpenFoodFacts(code);
       if (item) {
+        setPreviewSource('barcode');
         setPreviewItems([item]);
         setScannerStatus(`Producto encontrado: ${item.name}`);
       } else {
         setScannerStatus(
-          `No se encontró el código ${code} en OpenFoodFacts. Puedes buscarlo por nombre.`
+          `No se encontró el código ${code} en OpenFoodFacts (o no tiene calorías reales cargadas). Puedes buscarlo por nombre.`
         );
       }
     } finally {
@@ -194,7 +241,7 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
     if (!searchQuery.trim()) return;
     setSearchLoading(true);
     try {
-      const items = await searchOpenFoodFacts(searchQuery);
+      const items = await searchFoodsHybrid(searchQuery, profile.usdaApiKey);
       setSearchResults(items);
     } finally {
       setSearchLoading(false);
@@ -211,12 +258,13 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
     >
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         <Text style={styles.pageTitle}>Nutrición e IA</Text>
       <Text style={styles.pageSubtitle}>
@@ -430,7 +478,7 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
             color={mode === 'search' ? '#10B981' : '#94A3B8'}
           />
           <Text style={[styles.modeTabText, mode === 'search' && styles.modeTabTextActive]}>
-            OpenFoodFacts
+            Buscador
           </Text>
         </TouchableOpacity>
       </View>
@@ -545,14 +593,14 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
         </View>
       )}
 
-      {/* MODO 3: BUSCADOR OPENFOODFACTS + ALIMENTOS RÁPIDOS */}
+      {/* MODO 3: BUSCADOR HÍBRIDO (BASE VERIFICADA + USDA + OPENFOODFACTS) */}
       {mode === 'search' && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Buscador OpenFoodFacts + Base Local</Text>
+          <Text style={styles.cardTitle}>Buscador (Base + USDA + OpenFoodFacts)</Text>
           <View style={styles.barcodeManualRow}>
             <TextInput
               style={[styles.inputField, { flex: 1 }]}
-              placeholder="Buscar alimento o marca (ej. yogur griego, atún, avena)..."
+              placeholder="Buscar alimento o marca (ej. tomate, vacío, yogur griego)..."
               placeholderTextColor="#64748B"
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -567,48 +615,154 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
             </TouchableOpacity>
           </View>
 
-          {searchResults.map((item, idx) => (
-            <View key={idx} style={styles.resultRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.resultName}>{item.name}</Text>
-                <Text style={styles.resultSub}>
-                  {item.portionDesc} • P: {item.proteinG}g | C: {item.carbsG}g | G: {item.fatG}g
-                </Text>
-              </View>
+          {searchResults.map((item, idx) => {
+            const meta = SOURCE_BADGE_META[item.sourceBadge];
+            return (
               <TouchableOpacity
-                style={styles.addChipBtn}
-                onPress={() =>
-                  addFoodEntries([item], mealCategory, 'barcode', {
-                    hungerReason: selectedHungerReason,
-                    satietyScore: selectedSatiety,
-                  })
-                }
+                key={`${item.name}-${idx}`}
+                style={styles.resultRow}
+                onPress={() => {
+                  setPreviewSource(item.sourceBadge === 'openfoodfacts' ? 'barcode' : 'ai_text');
+                  setPreviewItems([item]);
+                }}
               >
-                <Text style={styles.addChipBtnText}>+{item.calories} kcal</Text>
+                <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
+                  <Text style={styles.resultName}>{item.name}</Text>
+                  <Text style={styles.resultSub}>
+                    {item.portionDesc} • P: {item.proteinG}g | C: {item.carbsG}g | G: {item.fatG}g
+                  </Text>
+                  <View
+                    style={[
+                      styles.sourceBadge,
+                      { backgroundColor: meta.bg, borderColor: `${meta.color}55` },
+                    ]}
+                  >
+                    <Ionicons name={meta.icon} size={11} color={meta.color} />
+                    <Text style={[styles.sourceBadgeText, { color: meta.color }]}>
+                      {item.sourceLabel}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={styles.addChipBtn}
+                  onPress={() =>
+                    addFoodEntries([item], mealCategory, 'barcode', {
+                      hungerReason: selectedHungerReason,
+                      satietyScore: selectedSatiety,
+                    })
+                  }
+                >
+                  <Text style={styles.addChipBtnText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>+{item.calories} kcal</Text>
+                </TouchableOpacity>
               </TouchableOpacity>
-            </View>
-          ))}
+            );
+          })}
         </View>
       )}
 
-      {/* PREVIEW DE ITEMS ANALIZADOS POR IA O ESCÁNER */}
+      {/* PREVIEW DE ITEMS ANALIZADOS CON FUENTE REAL Y GRAMOS EDITABLES */}
       {previewItems.length > 0 && (
         <View style={styles.previewCard}>
           <Text style={styles.previewHeader}>
-            Desglose Detectado ({previewItems.reduce((s, i) => s + i.calories, 0)} kcal totales)
+            Desglose Detectado (
+            {previewItems
+              .filter((i) => i.sourceBadge !== 'unmatched')
+              .reduce((s, i) => s + i.calories, 0)}{' '}
+            kcal verificadas)
           </Text>
-          {previewItems.map((item, idx) => (
-            <View key={idx} style={styles.previewItemRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.resultName}>{item.name}</Text>
-                <Text style={styles.resultSub}>
-                  {item.portionDesc} • Proteína {item.proteinG}g • Carbos {item.carbsG}g • Grasas{' '}
-                  {item.fatG}g
-                </Text>
+          {previewItems.map((item, idx) => {
+            const meta = SOURCE_BADGE_META[item.sourceBadge];
+            const isUnmatched = item.sourceBadge === 'unmatched';
+            return (
+              <View key={`${item.name}-${idx}`} style={styles.previewItemBlock}>
+                <View style={styles.previewItemRow}>
+                  <View style={{ flex: 1, paddingRight: 8 }}>
+                    <Text style={styles.resultName}>{item.name}</Text>
+                    <View
+                      style={[
+                        styles.sourceBadge,
+                        { backgroundColor: meta.bg, borderColor: `${meta.color}55` },
+                      ]}
+                    >
+                      <Ionicons name={meta.icon} size={11} color={meta.color} />
+                      <Text style={[styles.sourceBadgeText, { color: meta.color }]}>
+                        {item.sourceLabel}
+                      </Text>
+                    </View>
+                    {!isUnmatched ? (
+                      <Text style={styles.resultSub}>
+                        Proteína {item.proteinG}g • Carbos {item.carbsG}g • Grasas {item.fatG}g
+                      </Text>
+                    ) : (
+                      <Text style={styles.unmatchedText}>
+                        Sin datos verificados en Base Local, USDA ni OpenFoodFacts. No se inventan
+                        valores.
+                      </Text>
+                    )}
+                  </View>
+
+                  <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                    <TouchableOpacity
+                      onPress={() => handleRemovePreviewItem(idx)}
+                      hitSlop={HIT_SLOP}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Quitar ${item.name}`}
+                    >
+                      <Ionicons name="close-circle-outline" size={18} color="#94A3B8" />
+                    </TouchableOpacity>
+                    <Text
+                      style={[
+                        styles.previewKcal,
+                        isUnmatched && { color: '#EF4444' },
+                      ]}
+                    >
+                      {isUnmatched ? '—' : `${item.calories} kcal`}
+                    </Text>
+                  </View>
+                </View>
+
+                {!isUnmatched && typeof item.kcalPer100g === 'number' ? (
+                  <View style={styles.gramsEditorRow}>
+                    <Text style={styles.gramsLabel}>Cantidad:</Text>
+                    <TouchableOpacity
+                      style={styles.gramsStepBtn}
+                      onPress={() =>
+                        handleUpdatePreviewGrams(idx, Math.max(5, item.grams - 25))
+                      }
+                    >
+                      <Text style={styles.gramsStepText}>-25g</Text>
+                    </TouchableOpacity>
+                    <TextInput
+                      style={styles.gramsInput}
+                      keyboardType="numeric"
+                      value={item.grams > 0 ? String(item.grams) : ''}
+                      onChangeText={(txt) => {
+                        const clean = txt.replace(/[^0-9]/g, '');
+                        handleUpdatePreviewGrams(idx, clean ? parseInt(clean, 10) : 0);
+                      }}
+                    />
+                    <Text style={styles.gramsUnit}>g</Text>
+                    <TouchableOpacity
+                      style={styles.gramsStepBtn}
+                      onPress={() => handleUpdatePreviewGrams(idx, item.grams + 25)}
+                    >
+                      <Text style={styles.gramsStepText}>+25g</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : isUnmatched ? (
+                  <TouchableOpacity
+                    style={styles.searchUnmatchedBtn}
+                    onPress={() => handleSearchUnmatched(item.unmatchedQuery || item.name)}
+                  >
+                    <Ionicons name="search-outline" size={14} color="#38BDF8" />
+                    <Text style={styles.searchUnmatchedText}>Buscar manualmente</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <Text style={styles.resultSub}>Porción de etiqueta: {item.portionDesc}</Text>
+                )}
               </View>
-              <Text style={styles.previewKcal}>{item.calories} kcal</Text>
-            </View>
-          ))}
+            );
+          })}
           <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirmPreview}>
             <Ionicons name="checkmark-circle" size={18} color="#020617" />
             <Text style={styles.primaryBtnText}>Agregar a mi Registro de Hoy</Text>
@@ -620,9 +774,9 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Registro Rápido de 1 Toque</Text>
         <View style={styles.quickGrid}>
-          {LOCAL_FOOD_DATABASE.slice(0, 8).map((food, i) => (
+          {QUICK_ACCESS_FOODS.map((food) => (
             <TouchableOpacity
-              key={i}
+              key={food.id}
               style={styles.quickFoodBtn}
               onPress={() =>
                 addFoodEntries(
@@ -630,10 +784,17 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
                     {
                       name: food.name,
                       portionDesc: food.unitLabel,
+                      grams: food.gramsPerUnit,
                       calories: food.caloriesPerUnit,
                       proteinG: Math.round(food.proteinPerUnit),
                       carbsG: Math.round(food.carbsPerUnit),
                       fatG: Math.round(food.fatPerUnit),
+                      kcalPer100g: food.kcalPer100g,
+                      proteinPer100g: food.proteinPer100g,
+                      carbsPer100g: food.carbsPer100g,
+                      fatPer100g: food.fatPer100g,
+                      sourceBadge: 'local_staple',
+                      sourceLabel: 'Base verificada',
                     },
                   ],
                   mealCategory,
@@ -648,7 +809,7 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
               <Text style={styles.quickFoodName} numberOfLines={1}>
                 {food.name}
               </Text>
-              <Text style={styles.quickFoodMeta}>
+              <Text style={styles.quickFoodMeta} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                 {food.caloriesPerUnit} kcal • {Math.round(food.proteinPerUnit)}g P
               </Text>
             </TouchableOpacity>
@@ -935,17 +1096,102 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginBottom: 10,
   },
-  previewItemRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 8,
+  previewItemBlock: {
+    paddingVertical: 9,
     borderBottomWidth: 1,
     borderBottomColor: '#1E293B',
+  },
+  previewItemRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  sourceBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+    borderWidth: 1,
+    marginTop: 4,
+  },
+  sourceBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  unmatchedText: {
+    color: '#FCA5A5',
+    fontSize: 11,
+    marginTop: 4,
+  },
+  gramsEditorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+  },
+  gramsLabel: {
+    color: '#94A3B8',
+    fontSize: 11,
+    fontWeight: '600',
+    marginRight: 2,
+  },
+  gramsStepBtn: {
+    backgroundColor: '#1E293B',
+    borderWidth: 1,
+    borderColor: '#334155',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  gramsStepText: {
+    color: '#CBD5E1',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  gramsInput: {
+    minWidth: 52,
+    backgroundColor: '#020617',
+    borderWidth: 1,
+    borderColor: '#334155',
+    borderRadius: 8,
+    color: '#F8FAFC',
+    fontSize: 12,
+    fontWeight: '700',
+    textAlign: 'center',
+    paddingVertical: 3,
+    paddingHorizontal: 6,
+  },
+  gramsUnit: {
+    color: '#94A3B8',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  searchUnmatchedBtn: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: '#0F172A',
+    borderWidth: 1,
+    borderColor: '#38BDF855',
+  },
+  searchUnmatchedText: {
+    color: '#38BDF8',
+    fontSize: 11,
+    fontWeight: '700',
   },
   previewKcal: {
     color: '#10B981',
     fontSize: 14,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 0,
   },
   confirmBtn: {
     marginTop: 12,

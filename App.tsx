@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
   Platform,
   StatusBar as RNStatusBar,
   StyleSheet,
@@ -75,7 +76,19 @@ const TABS: {
 const MainShell: React.FC = () => {
   const { currentAccount, authLoading, onboardingModalOpen } = useFitness();
   const [activeTab, setActiveTab] = useState<AppTabKey>('dashboard');
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   const insets = useSafeAreaInsets();
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setIsKeyboardVisible(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setIsKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   if (authLoading) {
     return (
@@ -128,46 +141,48 @@ const MainShell: React.FC = () => {
         </ErrorBoundary>
       </View>
 
-      <View
-        style={[
-          styles.bottomBar,
-          { paddingBottom: Math.max(insets.bottom, 10) },
-        ]}
-        accessibilityRole="tablist"
-      >
-        {TABS.map((tab) => {
-          const isFocused = activeTab === tab.key;
-          return (
-            <TouchableOpacity
-              key={tab.key}
-              style={styles.tabItem}
-              onPress={() => setActiveTab(tab.key)}
-              activeOpacity={0.8}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: isFocused }}
-              accessibilityLabel={tab.label}
-            >
-              <View
-                style={[styles.iconPill, isFocused && styles.iconPillActive]}
+      {!isKeyboardVisible && (
+        <View
+          style={[
+            styles.bottomBar,
+            { paddingBottom: Math.max(insets.bottom, 10) },
+          ]}
+          accessibilityRole="tablist"
+        >
+          {TABS.map((tab) => {
+            const isFocused = activeTab === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                style={styles.tabItem}
+                onPress={() => setActiveTab(tab.key)}
+                activeOpacity={0.8}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isFocused }}
+                accessibilityLabel={tab.label}
               >
-                <Ionicons
-                  name={isFocused ? tab.activeIcon : tab.icon}
-                  size={20}
-                  color={isFocused ? COLORS.primary : COLORS.textMuted}
-                />
-              </View>
-              <Text
-                style={[styles.tabLabel, isFocused && styles.tabLabelActive]}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.85}
-              >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
+                <View
+                  style={[styles.iconPill, isFocused && styles.iconPillActive]}
+                >
+                  <Ionicons
+                    name={isFocused ? tab.activeIcon : tab.icon}
+                    size={20}
+                    color={isFocused ? COLORS.primary : COLORS.textMuted}
+                  />
+                </View>
+                <Text
+                  style={[styles.tabLabel, isFocused && styles.tabLabelActive]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.85}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
     </SafeAreaView>
   );
 };

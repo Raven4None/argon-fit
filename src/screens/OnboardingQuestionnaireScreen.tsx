@@ -133,12 +133,13 @@ export const OnboardingQuestionnaireScreen: React.FC = () => {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
     >
       <ScrollView
         style={styles.container}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
       >
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
@@ -280,14 +281,14 @@ export const OnboardingQuestionnaireScreen: React.FC = () => {
           </View>
 
           <View style={styles.maintenanceSummary}>
-            <View>
-              <Text style={styles.maintLabel}>Metabolismo Basal (TMB)</Text>
-              <Text style={styles.maintVal}>{bmr} kcal</Text>
+            <View style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
+              <Text style={styles.maintLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Metabolismo Basal (TMB)</Text>
+              <Text style={styles.maintVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>{bmr} kcal</Text>
             </View>
             <View style={styles.maintDivider} />
-            <View>
-              <Text style={styles.maintLabel}>Mantenimiento Base</Text>
-              <Text style={[styles.maintVal, { color: COLORS.info }]}>
+            <View style={{ flex: 1, minWidth: 0, alignItems: 'center' }}>
+              <Text style={styles.maintLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Mantenimiento Base</Text>
+              <Text style={[styles.maintVal, { color: COLORS.info }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
                 {maintenanceKcal} kcal/día
               </Text>
             </View>
@@ -333,13 +334,27 @@ export const OnboardingQuestionnaireScreen: React.FC = () => {
                   onPress={() => setGoalOption(optionId)}
                 >
                   <View style={styles.goalOptionTop}>
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
                       <Text style={styles.goalOptionTitle}>{meta.title}</Text>
                       <Text style={styles.goalOptionRate}>{meta.weeklyRateDesc}</Text>
                     </View>
-                    <View style={{ alignItems: 'flex-end' }}>
-                      <Text style={[styles.goalKcal, { color: accent }]}>{target} kcal</Text>
-                      <Text style={[styles.goalBadge, { color: accent }]}>{meta.badge}</Text>
+                    <View style={{ alignItems: 'flex-end', flexShrink: 0, maxWidth: '42%' }}>
+                      <Text
+                        style={[styles.goalKcal, { color: accent }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.72}
+                      >
+                        {target} kcal
+                      </Text>
+                      <Text
+                        style={[styles.goalBadge, { color: accent }]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.72}
+                      >
+                        {meta.badge}
+                      </Text>
                     </View>
                   </View>
                 </TouchableOpacity>
@@ -479,7 +494,7 @@ const styles = StyleSheet.create({
   },
   maintDivider: { width: 1, height: 28, backgroundColor: COLORS.borderStrong },
   maintLabel: { fontSize: 11, color: COLORS.textMuted, textAlign: 'center' },
-  maintVal: { fontSize: 16, fontWeight: '800', color: COLORS.textPrimary, textAlign: 'center', marginTop: 2 },
+  maintVal: { fontSize: 16, fontWeight: '800', color: COLORS.textPrimary, fontVariant: ['tabular-nums'], textAlign: 'center', marginTop: 2 },
 
   goalsList: { gap: 8 },
   goalOptionCard: {

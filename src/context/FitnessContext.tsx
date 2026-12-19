@@ -58,6 +58,10 @@ function getSecureApiKeyName(accountId: string): string {
   return `argonfit_gemini_api_key_${accountId.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
 }
 
+function getSecureUsdaApiKeyName(accountId: string): string {
+  return `argonfit_usda_api_key_${accountId.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+}
+
 async function readSecureApiKey(accountId: string): Promise<string> {
   if (Platform.OS === 'web') return '';
   try {
@@ -71,6 +75,29 @@ async function writeSecureApiKey(accountId: string, key: string): Promise<void> 
   if (Platform.OS === 'web') return;
   try {
     const keyName = getSecureApiKeyName(accountId);
+    if (key) {
+      await SecureStore.setItemAsync(keyName, key);
+    } else {
+      await SecureStore.deleteItemAsync(keyName);
+    }
+  } catch {
+    // Ignorar si SecureStore no está disponible en el entorno actual
+  }
+}
+
+async function readSecureUsdaApiKey(accountId: string): Promise<string> {
+  if (Platform.OS === 'web') return '';
+  try {
+    return (await SecureStore.getItemAsync(getSecureUsdaApiKeyName(accountId))) || '';
+  } catch {
+    return '';
+  }
+}
+
+async function writeSecureUsdaApiKey(accountId: string, key: string): Promise<void> {
+  if (Platform.OS === 'web') return;
+  try {
+    const keyName = getSecureUsdaApiKeyName(accountId);
     if (key) {
       await SecureStore.setItemAsync(keyName, key);
     } else {
@@ -96,6 +123,7 @@ function buildEmptyProfile(displayName = 'Atleta'): UserProfile {
     stepGoal: 9000,
     waterGoalMl: 2625,
     geminiApiKey: '',
+    usdaApiKey: '',
     amazfitConnected: false,
     lastHealthConnectSync: undefined,
   };
@@ -247,9 +275,10 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     (async () => {
       try {
-        const [raw, secureKey] = await Promise.all([
+        const [raw, secureKey, secureUsdaKey] = await Promise.all([
           AsyncStorage.getItem(getAccountStorageKey(accountId)),
           readSecureApiKey(accountId),
+          readSecureUsdaApiKey(accountId),
         ]);
         if (cancelled) return;
 
@@ -263,10 +292,15 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
                   Platform.OS === 'web'
                     ? parsed.profile.geminiApiKey || ''
                     : secureKey || parsed.profile.geminiApiKey || '',
+                usdaApiKey:
+                  Platform.OS === 'web'
+                    ? parsed.profile.usdaApiKey || ''
+                    : secureUsdaKey || parsed.profile.usdaApiKey || '',
               }
             : {
                 ...buildEmptyProfile(currentAccount.displayName),
                 geminiApiKey: secureKey,
+                usdaApiKey: secureUsdaKey,
               };
 
           setProfile(loadedProfile);
@@ -306,6 +340,7 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
           setProfile({
             ...buildEmptyProfile(currentAccount.displayName),
             geminiApiKey: secureKey,
+            usdaApiKey: secureUsdaKey,
           });
           setFoods([]);
           setWorkouts([]);
@@ -341,9 +376,12 @@ export const FitnessProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!currentAccount || hydratedAccountId !== currentAccount.id) return;
     if (Platform.OS !== 'web') {
       void writeSecureApiKey(currentAccount.id, profile.geminiApiKey || '');
+      void writeSecureUsdaApiKey(currentAccount.id, profile.usdaApiKey || '');
     }
     const profileToPersist =
-      Platform.OS === 'web' ? profile : { ...profile, geminiApiKey: '' };
+      Platform.OS === 'web'
+        ? profile
+        : { ...profile, geminiApiKey: '', usdaApiKey: '' };
 
     AsyncStorage.setItem(
       getAccountStorageKey(currentAccount.id),
