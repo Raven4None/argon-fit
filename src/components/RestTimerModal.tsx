@@ -123,16 +123,24 @@ export const RestTimerModal: React.FC<RestTimerModalProps> = ({
                 transform={`rotate(-90 ${size / 2} ${size / 2})`}
               />
             </Svg>
-            <View style={styles.ringCenter}>
+            <View style={[styles.ringCenter, { width: size - strokeWidth * 2 - 16 }]}>
               <Text
                 style={[
                   styles.timeText,
                   isFinished && { color: '#10B981' },
                 ]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
               >
                 {formatMMSS(remainingSec)}
               </Text>
-              <Text style={styles.timeSubText}>
+              <Text
+                style={styles.timeSubText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+              >
                 {isFinished
                   ? '¡Listo para la siguiente!'
                   : `de ${formatMMSS(safeTotal)}`}

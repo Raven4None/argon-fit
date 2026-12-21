@@ -198,8 +198,8 @@ export const OnboardingQuestionnaireScreen: React.FC = () => {
           </View>
 
           <View style={styles.threeCol}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Edad</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Edad</Text>
               <TextInput
                 style={styles.input}
                 keyboardType="numeric"
@@ -207,8 +207,8 @@ export const OnboardingQuestionnaireScreen: React.FC = () => {
                 onChangeText={setAge}
               />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Peso (kg)</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Peso (kg)</Text>
               <TextInput
                 style={styles.input}
                 keyboardType="numeric"
@@ -222,8 +222,8 @@ export const OnboardingQuestionnaireScreen: React.FC = () => {
                 }}
               />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Altura (cm)</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Altura (cm)</Text>
               <TextInput
                 style={styles.input}
                 keyboardType="numeric"
@@ -363,7 +363,12 @@ export const OnboardingQuestionnaireScreen: React.FC = () => {
           </View>
 
           <View style={styles.macroPreviewBox}>
-            <Text style={styles.macroPreviewTitle}>
+            <Text
+              style={styles.macroPreviewTitle}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.76}
+            >
               Meta Diaria Calculada: {selectedGoalTargetKcal} kcal
             </Text>
             <Text style={styles.macroPreviewSub}>
@@ -373,8 +378,8 @@ export const OnboardingQuestionnaireScreen: React.FC = () => {
           </View>
 
           <View style={[styles.threeCol, { marginTop: 12 }]}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Meta de Pasos/día</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Meta de Pasos/día</Text>
               <TextInput
                 style={styles.input}
                 keyboardType="numeric"
@@ -382,8 +387,8 @@ export const OnboardingQuestionnaireScreen: React.FC = () => {
                 onChangeText={setStepGoal}
               />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.label}>Meta de Agua (ml)</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.label} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>Meta de Agua (ml)</Text>
               <TextInput
                 style={styles.input}
                 keyboardType="numeric"

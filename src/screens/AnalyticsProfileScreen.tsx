@@ -256,7 +256,7 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
       {/* Gráfico de Barras Comparativo: Consumidas vs Quemadas */}
       <View style={styles.card}>
         <View style={styles.chartHeader}>
-          <Text style={styles.cardTitle}>
+          <Text style={[styles.cardTitle, { flex: 1, minWidth: 0 }]}>
             Evolución Diaria ({period === 7 ? 'Últimos 7 días' : 'Últimos 7 días del mes'})
           </Text>
           <View style={styles.legendRow}>
@@ -349,7 +349,43 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
               icon: 'footsteps-outline' as const,
               color: '#A855F7',
             },
-          ].map((item) => {
+            {
+              key: 'cycling',
+              label: 'Ciclismo / Spinning',
+              icon: 'bicycle-outline' as const,
+              color: '#22D3EE',
+              onlyIfPositive: true,
+            },
+            {
+              key: 'racket',
+              label: 'Raqueta (Tenis / Pádel)',
+              icon: 'tennisball-outline' as const,
+              color: '#A3E635',
+              onlyIfPositive: true,
+            },
+            {
+              key: 'combat',
+              label: 'Combate / Boxeo',
+              icon: 'fitness-outline' as const,
+              color: '#EF4444',
+              onlyIfPositive: true,
+            },
+            {
+              key: 'team',
+              label: 'Otros Equipo',
+              icon: 'basketball-outline' as const,
+              color: '#FB923C',
+              onlyIfPositive: true,
+            },
+            {
+              key: 'other',
+              label: 'Cardio / Otros',
+              icon: 'flame-outline' as const,
+              color: '#F472B6',
+              onlyIfPositive: true,
+            },
+          ].filter((item) => !('onlyIfPositive' in item && item.onlyIfPositive) || (sportBreakdown[item.key] || 0) > 0)
+          .map((item) => {
             const mins = sportBreakdown[item.key] || 0;
             return (
               <View key={item.key} style={styles.sportStatRow}>
@@ -357,7 +393,12 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
                   <Ionicons name={item.icon} size={17} color={item.color} />
                   <Text style={styles.sportStatName}>{item.label}</Text>
                 </View>
-                <Text style={[styles.sportStatVal, { color: item.color }]}>
+                <Text
+                  style={[styles.sportStatVal, { color: item.color }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                >
                   {mins} min
                 </Text>
               </View>
@@ -369,7 +410,7 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
       {/* Mindfulness, Sueño y Alimentación Consciente */}
       <View style={styles.card}>
         <View style={styles.profileHeaderRow}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
             <Text style={styles.cardTitle}>Estrés, Recuperación y Alimentación Consciente</Text>
             <Text style={styles.cardSub}>
               {readiness.score !== null
@@ -427,39 +468,39 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
 
         <View style={[styles.mindfulMetricsGrid, { marginTop: 8 }]}>
           <View style={styles.mindfulMetricCell}>
-            <Text style={styles.mindfulMetricLabel}>Bajada de estrés</Text>
-            <Text style={[styles.mindfulMetricValue, { color: '#10B981' }]}>
+            <Text style={styles.mindfulMetricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Bajada de estrés</Text>
+            <Text style={[styles.mindfulMetricValue, { color: '#10B981' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
               {mindfulImpact.avgStressReduction !== null
                 ? mindfulImpact.avgStressReduction > 0
                   ? `-${mindfulImpact.avgStressReduction} pts`
                   : `${mindfulImpact.avgStressReduction} pts`
                 : '—'}
             </Text>
-            <Text style={styles.mindfulMetricSub}>
+            <Text style={styles.mindfulMetricSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
               {mindfulImpact.sessionsWithStressCount} check-ins
             </Text>
           </View>
 
           <View style={styles.mindfulMetricCell}>
-            <Text style={styles.mindfulMetricLabel}>Δ Pulso BLE</Text>
-            <Text style={[styles.mindfulMetricValue, { color: '#38BDF8' }]}>
+            <Text style={styles.mindfulMetricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Δ Pulso BLE</Text>
+            <Text style={[styles.mindfulMetricValue, { color: '#38BDF8' }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
               {mindfulImpact.avgBpmDelta !== null
                 ? `${mindfulImpact.avgBpmDelta > 0 ? '+' : ''}${mindfulImpact.avgBpmDelta} bpm`
                 : '—'}
             </Text>
-            <Text style={styles.mindfulMetricSub}>
+            <Text style={styles.mindfulMetricSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
               {mindfulImpact.sessionsWithBpmCount} sesiones BLE
             </Text>
           </View>
 
           <View style={styles.mindfulMetricCell}>
-            <Text style={styles.mindfulMetricLabel}>Estado frecuente</Text>
-            <Text style={[styles.mindfulMetricValue, { color: '#A855F7', fontSize: 13.5 }]}>
+            <Text style={styles.mindfulMetricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Estado frecuente</Text>
+            <Text style={[styles.mindfulMetricValue, { color: '#A855F7', fontSize: 13.5 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
               {mindfulImpact.topMoodTag
                 ? MINDFULNESS_MOOD_META[mindfulImpact.topMoodTag].label
                 : '—'}
             </Text>
-            <Text style={styles.mindfulMetricSub}>post-respiración</Text>
+            <Text style={styles.mindfulMetricSub} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>post-respiración</Text>
           </View>
         </View>
 
@@ -486,7 +527,7 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
       {currentAccount && (
         <View style={styles.card}>
           <View style={styles.profileHeaderRow}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
               <Text style={styles.cardTitle}>
                 Cuenta: {currentAccount.displayName}
               </Text>
@@ -525,7 +566,7 @@ export const AnalyticsProfileScreen: React.FC<AnalyticsProfileScreenProps> = ({
       {/* Tarjeta de Perfil Energético + Amazfit + API Key */}
       <View style={styles.card}>
         <View style={styles.profileHeaderRow}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
             <Text style={styles.cardTitle}>Tu Perfil Fisiológico y Dispositivos</Text>
             <Text style={styles.cardSub}>
               {profile.weightKg} kg • {profile.heightCm} cm • {profile.age} años • TMB: {bmr} •
@@ -869,6 +910,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
     marginBottom: 16,
   },
   cardTitle: {
@@ -884,6 +926,7 @@ const styles = StyleSheet.create({
   legendRow: {
     flexDirection: 'row',
     gap: 10,
+    flexShrink: 0,
   },
   legendItem: {
     flexDirection: 'row',
@@ -949,15 +992,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flex: 1,
+    minWidth: 0,
+    paddingRight: 8,
   },
   sportStatName: {
     color: '#E2E8F0',
     fontSize: 13,
     fontWeight: '600',
+    flexShrink: 1,
   },
   sportStatVal: {
     fontSize: 13,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 0,
   },
   profileHeaderRow: {
     flexDirection: 'row',
@@ -973,6 +1022,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 10,
     gap: 4,
+    flexShrink: 0,
   },
   editBtnText: {
     color: '#38BDF8',
@@ -999,6 +1049,7 @@ const styles = StyleSheet.create({
     borderColor: '#1E293B',
     alignItems: 'center',
     justifyContent: 'space-between',
+    overflow: 'hidden',
   },
   goalChipActive: {
     backgroundColor: '#10B981',
@@ -1173,6 +1224,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+    flexShrink: 0,
     backgroundColor: 'rgba(239, 68, 68, 0.14)',
     borderWidth: 1,
     borderColor: '#EF4444',
@@ -1214,5 +1266,6 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     marginLeft: 8,
     flexShrink: 0,
+    maxWidth: '34%',
   },
 });

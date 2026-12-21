@@ -17,7 +17,6 @@ import { useFitness } from '../context/FitnessContext';
 import {
   AvailableTime,
   BreathingModeId,
-  ClassicSportType,
   EquipmentMode,
   ExerciseCatalogItem,
   ExerciseWorkoutLog,
@@ -31,7 +30,14 @@ import {
   MUSCLE_GROUP_LABELS,
   POPULAR_FITNESS_CHANNELS,
 } from '../data/exercises';
-import { estimateSportCalories } from '../utils/energyCalculator';
+import {
+  getSportById,
+  QUICK_SPORT_IDS,
+  searchSportsCompendium,
+  SPORT_CATEGORIES,
+  SportCategoryId,
+} from '../data/sportsCompendiumDatabase';
+import { estimateSportCaloriesDetailed } from '../utils/energyCalculator';
 import { RestTimerModal } from '../components/RestTimerModal';
 import { HeartRateMonitorModal } from '../components/HeartRateMonitorModal';
 import { BreathingGuideModal } from '../components/BreathingGuideModal';
@@ -125,8 +131,12 @@ export const WorkoutsScreen: React.FC = () => {
     setBreathingVisible(true);
   };
 
-  // Estado de Deportes Clásicos (Fútbol, Correr, Natación, Caminar)
-  const [selectedSport, setSelectedSport] = useState<ClassicSportType>('soccer');
+  // Estado de Deportes (Compendium 2024: +38 deportes con búsqueda y categorías)
+  const [selectedSportId, setSelectedSportId] = useState<string>('soccer');
+  const [sportSearchQuery, setSportSearchQuery] = useState<string>('');
+  const [sportCategoryFilter, setSportCategoryFilter] = useState<
+    SportCategoryId | 'all'
+  >('all');
   const [sportDuration, setSportDuration] = useState('60');
   const [sportIntensity, setSportIntensity] = useState<'low' | 'moderate' | 'high'>('high');
   const [sportHeartRate, setSportHeartRate] = useState('');
@@ -350,42 +360,69 @@ export const WorkoutsScreen: React.FC = () => {
     }
   };
 
+  const selectedSportItem =
+    getSportById(selectedSportId) || getSportById('soccer')!;
+  const filteredSports = searchSportsCompendium(
+    sportSearchQuery,
+    sportCategoryFilter
+  );
+  const quickSports = QUICK_SPORT_IDS.map((id) => getSportById(id)).filter(
+    (s): s is NonNullable<typeof s> => Boolean(s)
+  );
+
   const durationNum = Math.max(5, parseInt(sportDuration || '30', 10) || 30);
   const typedHrNum = parseInt(sportHeartRate || '0', 10) || undefined;
   const hrNum = typedHrNum ?? liveBleBpm ?? todayMetrics.avgHeartRate ?? undefined;
-  const estimatedSportKcal = estimateSportCalories({
-    sportType: selectedSport,
+  const sportCalorieResult = estimateSportCaloriesDetailed({
+    sportType: selectedSportItem.classicSportType,
     durationMinutes: durationNum,
     weightKg: profile.weightKg,
     intensity: sportIntensity,
     avgHeartRate: hrNum,
     age: profile.age,
+    sex: profile.sex,
+    bodyFatPct: profile.bodyFatPct,
+    metOverride:
+      selectedSportItem.id === 'soccer'
+        ? undefined
+        : selectedSportItem.mets[sportIntensity],
+    soccerFormat: selectedSportItem.supportsSoccerFormat
+      ? soccerFormat
+      : undefined,
   });
+  const estimatedSportKcal = sportCalorieResult.calories;
 
   const handleLogClassicSport = () => {
-    const sportNames: Record<ClassicSportType, string> = {
-      soccer: `Partido de Fútbol (${soccerFormat})`,
-      running: `Running (${runDistanceKm} km)`,
-      swimming: `Natación (${swimLaps} largos × ${poolLength}m)`,
-      walking: `Caminata Activa (${runDistanceKm} km)`,
-      weights: 'Entrenamiento de Fuerza',
-    };
+    let sportTitle = selectedSportItem.name;
+    if (selectedSportItem.supportsSoccerFormat) {
+      sportTitle = `${selectedSportItem.name} (${soccerFormat})`;
+    } else if (selectedSportItem.supportsDistance) {
+      sportTitle = `${selectedSportItem.name} (${runDistanceKm} km)`;
+    } else if (selectedSportItem.supportsSwimLaps) {
+      sportTitle = `${selectedSportItem.name} (${swimLaps} largos × ${poolLength}m)`;
+    }
 
     addWorkoutEntry({
-      title: sportNames[selectedSport],
-      sportType: selectedSport,
+      title: sportTitle,
+      sportType: selectedSportItem.classicSportType,
       durationMinutes: durationNum,
       caloriesBurned: estimatedSportKcal,
       avgHeartRate: hrNum,
-      distanceKm:
-        selectedSport === 'running' || selectedSport === 'walking'
-          ? parseFloat(runDistanceKm) || undefined
-          : selectedSport === 'swimming'
-          ? Number(((parseInt(swimLaps || '0', 10) * poolLength) / 1000).toFixed(2))
-          : undefined,
-      poolLaps: selectedSport === 'swimming' ? parseInt(swimLaps || '0', 10) : undefined,
-      poolLengthM: selectedSport === 'swimming' ? poolLength : undefined,
-      soccerFormat: selectedSport === 'soccer' ? soccerFormat : undefined,
+      distanceKm: selectedSportItem.supportsDistance
+        ? parseFloat(runDistanceKm) || undefined
+        : selectedSportItem.supportsSwimLaps
+        ? Number(((parseInt(swimLaps || '0', 10) * poolLength) / 1000).toFixed(2))
+        : undefined,
+      poolLaps: selectedSportItem.supportsSwimLaps
+        ? parseInt(swimLaps || '0', 10)
+        : undefined,
+      poolLengthM: selectedSportItem.supportsSwimLaps ? poolLength : undefined,
+      soccerFormat: selectedSportItem.supportsSoccerFormat
+        ? soccerFormat
+        : undefined,
+      compendiumId: selectedSportItem.id,
+      compendiumCode: selectedSportItem.compendiumCode,
+      metUsed: sportCalorieResult.metUsed,
       intensity: sportIntensity,
       source: 'manual',
     });
@@ -396,7 +433,7 @@ export const WorkoutsScreen: React.FC = () => {
       durationNum >= 40
     ) {
       setCooldownPrompt({
-        title: sportNames[selectedSport],
+        title: sportTitle,
         caloriesBurned: estimatedSportKcal,
         avgHeartRate: hrNum,
       });
@@ -415,7 +452,7 @@ export const WorkoutsScreen: React.FC = () => {
         keyboardDismissMode="on-drag"
       >
         <View style={styles.workoutHeaderRow}>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.pageTitle}>Entrenamientos, Videos y Deportes</Text>
             <Text style={styles.pageSubtitle}>
               Fotos reales (sin IA), videos demostrativos de YouTube, canales top y deportes clásicos
@@ -584,6 +621,9 @@ export const WorkoutsScreen: React.FC = () => {
                         styles.choiceChipText,
                         active && styles.choiceChipTextActive,
                       ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
                     >
                       {t === 60 ? '60+ min' : `${t} min`}
                     </Text>
@@ -706,12 +746,19 @@ export const WorkoutsScreen: React.FC = () => {
           {/* Rutina Generada con Fotos Reales + Videos de YouTube por Ejercicio */}
           <View style={styles.card}>
             <View style={styles.routineHeader}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.routineTitle}>{routine.title}</Text>
                 <Text style={styles.routineNote}>{routine.coachingNote}</Text>
               </View>
               <View style={styles.kcalBadge}>
-                <Text style={styles.kcalBadgeVal}>~{routine.estimatedCalories}</Text>
+                <Text
+                  style={styles.kcalBadgeVal}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.72}
+                >
+                  ~{routine.estimatedCalories}
+                </Text>
                 <Text style={styles.kcalBadgeUnit}>kcal</Text>
               </View>
             </View>
@@ -750,13 +797,39 @@ export const WorkoutsScreen: React.FC = () => {
 
             <View style={styles.routineProgressStrip}>
               <View style={styles.routineProgItem}>
-                <Text style={styles.routineProgLabel}>Series Completadas</Text>
-                <Text style={styles.routineProgVal}>{totalSetsCompleted}</Text>
+                <Text
+                  style={styles.routineProgLabel}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.72}
+                >
+                  Series Completadas
+                </Text>
+                <Text
+                  style={styles.routineProgVal}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.72}
+                >
+                  {totalSetsCompleted}
+                </Text>
               </View>
               <View style={styles.routineProgDivider} />
               <View style={styles.routineProgItem}>
-                <Text style={styles.routineProgLabel}>Volumen Total</Text>
-                <Text style={[styles.routineProgVal, { color: '#38BDF8' }]}>
+                <Text
+                  style={styles.routineProgLabel}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.72}
+                >
+                  Volumen Total
+                </Text>
+                <Text
+                  style={[styles.routineProgVal, { color: '#38BDF8' }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.72}
+                >
                   {totalVolumeKg.toLocaleString()} kg
                 </Text>
               </View>
@@ -777,7 +850,7 @@ export const WorkoutsScreen: React.FC = () => {
                     <View style={styles.exIndexBadge}>
                       <Text style={styles.exIndexText}>{idx + 1}</Text>
                     </View>
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={styles.exName}>{ex.name}</Text>
                       <Text style={styles.exMeta}>
                         {ex.recommendedSets} series × {ex.defaultReps} • Descanso {ex.restSeconds}s •{' '}
@@ -792,6 +865,9 @@ export const WorkoutsScreen: React.FC = () => {
                           styles.setCounterText,
                           isAllDone && { color: '#020617' },
                         ]}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}
                       >
                         {loggedSets.length}/{ex.recommendedSets} series
                       </Text>
@@ -1118,7 +1194,12 @@ export const WorkoutsScreen: React.FC = () => {
 
             <TouchableOpacity style={styles.finishWorkoutBtn} onPress={handleFinishRoutine}>
               <Ionicons name="checkmark-done-circle" size={20} color="#020617" />
-              <Text style={styles.finishWorkoutText}>
+              <Text
+                style={styles.finishWorkoutText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.74}
+              >
                 Completar Rutina y Sumar +{routine.estimatedCalories} kcal al Gasto
               </Text>
             </TouchableOpacity>
@@ -1175,7 +1256,12 @@ export const WorkoutsScreen: React.FC = () => {
                       onPress={() => openYouTubeVideo(vid.videoId)}
                     >
                       <Ionicons name="play" size={15} color="#F8FAFC" />
-                      <Text style={styles.watchYoutubePrimaryText}>
+                      <Text
+                        style={styles.watchYoutubePrimaryText}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.74}
+                      >
                         Ver en YouTube
                       </Text>
                     </TouchableOpacity>
@@ -1185,7 +1271,12 @@ export const WorkoutsScreen: React.FC = () => {
                       onPress={() => handleLogVideoRoutine(vid)}
                     >
                       <Ionicons name="flame" size={15} color="#020617" />
-                      <Text style={styles.logVideoWorkoutText}>
+                      <Text
+                        style={styles.logVideoWorkoutText}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.74}
+                      >
                         Sumar +{vid.estimatedCalories} kcal
                       </Text>
                     </TouchableOpacity>
@@ -1232,35 +1323,135 @@ export const WorkoutsScreen: React.FC = () => {
         </>
       )}
 
-      {/* SECCIÓN 3: DEPORTES CLÁSICOS (FÚTBOL, CORRER, NATACIÓN, CAMINAR) */}
+      {/* SECCIÓN 3: DEPORTES (COMPENDIUM 2024: +38 DEPORTES CON BÚSQUEDA) */}
       {section === 'sports' && (
         <View style={styles.card}>
-          <Text style={styles.filterLabel}>Selecciona el Deporte Clásico</Text>
+          <Text style={styles.filterLabel}>Deportes Rápidos</Text>
           <View style={styles.sportSelectorGrid}>
-            {[
-              { key: 'soccer' as ClassicSportType, label: 'Fútbol', icon: 'football', color: '#10B981' },
-              { key: 'running' as ClassicSportType, label: 'Correr', icon: 'walk', color: '#F59E0B' },
-              { key: 'swimming' as ClassicSportType, label: 'Natación', icon: 'water', color: '#38BDF8' },
-              { key: 'walking' as ClassicSportType, label: 'Caminar', icon: 'footsteps', color: '#A855F7' },
-            ].map((sp) => {
-              const active = selectedSport === sp.key;
+            {quickSports.map((sp) => {
+              const active = selectedSportId === sp.id;
               return (
                 <TouchableOpacity
-                  key={sp.key}
+                  key={sp.id}
                   style={[
                     styles.sportTile,
                     active && { borderColor: sp.color, backgroundColor: '#1E293B' },
                   ]}
-                  onPress={() => setSelectedSport(sp.key)}
+                  onPress={() => setSelectedSportId(sp.id)}
                 >
-                  <Ionicons name={sp.icon as any} size={24} color={sp.color} />
-                  <Text style={styles.sportTileName}>{sp.label}</Text>
+                  <Ionicons name={sp.icon} size={24} color={sp.color} />
+                  <Text
+                    style={styles.sportTileName}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                  >
+                    {sp.name.split(' / ')[0]}
+                  </Text>
                 </TouchableOpacity>
               );
             })}
           </View>
 
-          {selectedSport === 'soccer' && (
+          <View style={styles.compendiumBox}>
+            <Text style={styles.fieldLabel}>
+              Explorar +38 Deportes (Compendium 2024)
+            </Text>
+            <View style={styles.sportSearchRow}>
+              <Ionicons name="search-outline" size={16} color={COLORS.textMuted} />
+              <TextInput
+                style={styles.sportSearchInput}
+                value={sportSearchQuery}
+                onChangeText={setSportSearchQuery}
+                placeholder="Buscar (ej. pádel, boxeo, bici, básquet, yoga)..."
+                placeholderTextColor="#64748B"
+              />
+              {sportSearchQuery.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => setSportSearchQuery('')}
+                  hitSlop={HIT_SLOP}
+                >
+                  <Ionicons name="close-circle" size={16} color={COLORS.textMuted} />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.categoryChipRow}
+            >
+              {SPORT_CATEGORIES.map((cat) => {
+                const active = sportCategoryFilter === cat.id;
+                return (
+                  <TouchableOpacity
+                    key={cat.id}
+                    style={[
+                      styles.categoryChip,
+                      active && styles.categoryChipActive,
+                    ]}
+                    onPress={() => setSportCategoryFilter(cat.id)}
+                  >
+                    <Text
+                      style={[
+                        styles.categoryChipText,
+                        active && styles.categoryChipTextActive,
+                      ]}
+                    >
+                      {cat.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.sportResultsRow}
+            >
+              {filteredSports.length === 0 ? (
+                <Text style={styles.sportEmptyText}>
+                  No encontramos deportes para &quot;{sportSearchQuery}&quot;.
+                </Text>
+              ) : (
+                filteredSports.map((sp) => {
+                  const active = selectedSportId === sp.id;
+                  return (
+                    <TouchableOpacity
+                      key={sp.id}
+                      style={[
+                        styles.sportResultChip,
+                        active && {
+                          borderColor: sp.color,
+                          backgroundColor: `${sp.color}20`,
+                        },
+                      ]}
+                      onPress={() => setSelectedSportId(sp.id)}
+                    >
+                      <Ionicons name={sp.icon} size={15} color={sp.color} />
+                      <View style={{ maxWidth: 145 }}>
+                        <Text
+                          style={[
+                            styles.sportResultName,
+                            active && { color: '#F8FAFC' },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {sp.name}
+                        </Text>
+                        <Text style={styles.sportResultMet}>
+                          {sp.mets.moderate} MET • #{sp.compendiumCode}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </ScrollView>
+          </View>
+
+          {selectedSportItem.supportsSoccerFormat && (
             <View style={styles.sportFieldGroup}>
               <Text style={styles.fieldLabel}>Formato de Cancha (Fútbol)</Text>
               <View style={styles.rowChips}>
@@ -1278,6 +1469,9 @@ export const WorkoutsScreen: React.FC = () => {
                         styles.choiceChipText,
                         soccerFormat === fmt && styles.choiceChipTextActive,
                       ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
                     >
                       Fútbol {fmt.split('v')[0]}
                     </Text>
@@ -1287,7 +1481,7 @@ export const WorkoutsScreen: React.FC = () => {
             </View>
           )}
 
-          {(selectedSport === 'running' || selectedSport === 'walking') && (
+          {selectedSportItem.supportsDistance && (
             <View style={styles.sportFieldGroup}>
               <Text style={styles.fieldLabel}>Distancia recorrida (km)</Text>
               <TextInput
@@ -1301,7 +1495,7 @@ export const WorkoutsScreen: React.FC = () => {
             </View>
           )}
 
-          {selectedSport === 'swimming' && (
+          {selectedSportItem.supportsSwimLaps && (
             <View style={styles.sportFieldGroup}>
               <Text style={styles.fieldLabel}>Largos de Pileta y Medida</Text>
               <View style={styles.rowChips}>
@@ -1327,6 +1521,9 @@ export const WorkoutsScreen: React.FC = () => {
                         styles.choiceChipText,
                         poolLength === len && styles.choiceChipTextActive,
                       ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.75}
                     >
                       {len}m
                     </Text>
@@ -1388,23 +1585,40 @@ export const WorkoutsScreen: React.FC = () => {
           </View>
 
           <View style={styles.sportSummaryBox}>
-            <View>
-              <Text style={styles.sportSummaryLabel}>
-                Gasto Energético Estimado ({profile.weightKg} kg)
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.sportSummaryLabel} numberOfLines={2}>
+                {selectedSportItem.name} ({profile.weightKg} kg)
               </Text>
               <Text style={styles.sportSummarySub}>
-                Cálculo ACSM por METs + Ajuste de Frecuencia Cardíaca
+                {sportCalorieResult.method === 'keytel_hr'
+                  ? `Keytel FC Real (${hrNum} bpm • Neto)`
+                  : `Compendium 2024 (#${selectedSportItem.compendiumCode}) • ${sportCalorieResult.metUsed} METs (Neto)`}
               </Text>
+              {selectedSportItem.note && (
+                <Text style={styles.sportSummaryNote}>{selectedSportItem.note}</Text>
+              )}
             </View>
             <View style={styles.sportSummaryKcalRow}>
               <Ionicons name="flame" size={18} color={COLORS.energy} />
-              <Text style={styles.sportSummaryKcal}>{estimatedSportKcal} kcal</Text>
+              <Text
+                style={styles.sportSummaryKcal}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.72}
+              >
+                {estimatedSportKcal} kcal
+              </Text>
             </View>
           </View>
 
           <TouchableOpacity style={styles.finishWorkoutBtn} onPress={handleLogClassicSport}>
             <Ionicons name="add-circle" size={20} color="#020617" />
-            <Text style={styles.finishWorkoutText}>
+            <Text
+              style={styles.finishWorkoutText}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.74}
+            >
               Registrar Sesión Deportiva (+{estimatedSportKcal} kcal)
             </Text>
           </TouchableOpacity>
@@ -1421,7 +1635,7 @@ export const WorkoutsScreen: React.FC = () => {
         ) : (
           todayWorkouts.map((w) => (
             <View key={w.id} style={styles.historyRow}>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.exName}>{w.title}</Text>
                 <View style={styles.historyMetaRow}>
                   <Text style={styles.exMeta}>
@@ -1444,7 +1658,14 @@ export const WorkoutsScreen: React.FC = () => {
                   </Text>
                 </View>
               </View>
-              <Text style={styles.historyKcal}>-{w.caloriesBurned} kcal</Text>
+              <Text
+                style={styles.historyKcal}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.74}
+              >
+                -{w.caloriesBurned} kcal
+              </Text>
               <TouchableOpacity
                 onPress={() => removeWorkoutEntry(w.id)}
                 hitSlop={HIT_SLOP}
@@ -1569,6 +1790,8 @@ const styles = StyleSheet.create({
   },
   choiceChip: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
     paddingVertical: 10,
     paddingHorizontal: 8,
     borderRadius: 12,
@@ -1594,6 +1817,8 @@ const styles = StyleSheet.create({
   },
   eqCard: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
     backgroundColor: '#020617',
     borderRadius: 12,
     padding: 10,
@@ -1707,11 +1932,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     alignItems: 'center',
+    flexShrink: 0,
+    maxWidth: '34%',
+    overflow: 'hidden',
   },
   kcalBadgeVal: {
     color: '#FB923C',
     fontSize: 15,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   kcalBadgeUnit: {
     color: '#FDBA74',
@@ -1733,11 +1962,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    flex: 1,
+    minWidth: 0,
+    paddingRight: 8,
   },
   demoToolbarLabel: {
     color: COLORS.textMuted,
     fontSize: 11,
     fontWeight: '600',
+    flexShrink: 1,
   },
   animToggleBtn: {
     flexDirection: 'row',
@@ -1747,6 +1980,7 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 8,
     gap: 5,
+    flexShrink: 0,
   },
   animToggleBtnActive: {
     backgroundColor: '#38BDF8',
@@ -1797,6 +2031,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
+    flexShrink: 0,
   },
   setCounterBtnDone: {
     backgroundColor: '#10B981',
@@ -1805,6 +2040,7 @@ const styles = StyleSheet.create({
     color: '#E2E8F0',
     fontSize: 11,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   secondaryMusclesRow: {
     flexDirection: 'row',
@@ -2071,11 +2307,13 @@ const styles = StyleSheet.create({
   },
   watchYoutubePrimaryBtn: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#EF4444',
     paddingVertical: 9,
+    paddingHorizontal: 8,
     borderRadius: 10,
     gap: 6,
   },
@@ -2086,11 +2324,13 @@ const styles = StyleSheet.create({
   },
   logVideoWorkoutBtn: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#10B981',
     paddingVertical: 9,
+    paddingHorizontal: 8,
     borderRadius: 10,
     gap: 5,
   },
@@ -2151,6 +2391,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#10B981',
     paddingVertical: 13,
+    paddingHorizontal: 14,
     borderRadius: 12,
     gap: 8,
   },
@@ -2158,6 +2399,8 @@ const styles = StyleSheet.create({
     color: '#020617',
     fontSize: 13,
     fontWeight: '800',
+    flexShrink: 1,
+    textAlign: 'center',
   },
   sportSelectorGrid: {
     flexDirection: 'row',
@@ -2166,6 +2409,8 @@ const styles = StyleSheet.create({
   },
   sportTile: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
     backgroundColor: '#020617',
     paddingVertical: 12,
     borderRadius: 14,
@@ -2207,6 +2452,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
+    overflow: 'hidden',
     backgroundColor: '#020617',
     padding: 14,
     borderRadius: 14,
@@ -2225,15 +2472,104 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 2,
   },
+  sportSummaryNote: {
+    color: '#64748B',
+    fontSize: 10,
+    marginTop: 3,
+  },
+  compendiumBox: {
+    backgroundColor: '#020617',
+    borderRadius: 14,
+    padding: 11,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    marginBottom: 14,
+    gap: 8,
+  },
+  sportSearchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#0F172A',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    paddingHorizontal: 10,
+    minHeight: 40,
+  },
+  sportSearchInput: {
+    flex: 1,
+    color: '#F8FAFC',
+    fontSize: 12.5,
+    paddingVertical: 6,
+  },
+  categoryChipRow: {
+    gap: 6,
+  },
+  categoryChip: {
+    backgroundColor: '#0F172A',
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  categoryChipActive: {
+    backgroundColor: '#10B98122',
+    borderColor: '#10B981',
+  },
+  categoryChipText: {
+    color: '#94A3B8',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  categoryChipTextActive: {
+    color: '#10B981',
+  },
+  sportResultsRow: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  sportResultChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    backgroundColor: '#0F172A',
+    borderWidth: 1,
+    borderColor: '#1E293B',
+    borderRadius: 11,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  sportResultName: {
+    color: '#CBD5E1',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  sportResultMet: {
+    color: '#64748B',
+    fontSize: 9.5,
+    fontWeight: '600',
+    marginTop: 1,
+  },
+  sportEmptyText: {
+    color: '#94A3B8',
+    fontSize: 11.5,
+    paddingVertical: 6,
+  },
   sportSummaryKcalRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    flexShrink: 0,
+    maxWidth: '44%',
   },
   sportSummaryKcal: {
     color: '#FB923C',
     fontSize: 18,
     fontWeight: '900',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 1,
   },
   sectionTitleIconRow: {
     flexDirection: 'row',
@@ -2259,6 +2595,9 @@ const styles = StyleSheet.create({
     color: '#10B981',
     fontSize: 13,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 0,
+    maxWidth: '30%',
     marginRight: 6,
   },
   openTimerBtn: {
@@ -2380,6 +2719,9 @@ const styles = StyleSheet.create({
   },
   routineProgItem: {
     flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 4,
+    overflow: 'hidden',
     alignItems: 'center',
   },
   routineProgDivider: {
@@ -2396,6 +2738,7 @@ const styles = StyleSheet.create({
     color: '#10B981',
     fontSize: 16,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
     marginTop: 2,
   },
   exVolumeTag: {
@@ -2537,6 +2880,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+    flexShrink: 0,
     backgroundColor: 'rgba(239, 68, 68, 0.14)',
     borderWidth: 1,
     borderColor: 'rgba(239, 68, 68, 0.45)',

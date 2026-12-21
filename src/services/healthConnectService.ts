@@ -120,6 +120,22 @@ function mapExerciseTypeToSport(
     case ExerciseTypeMap.WALKING:
     case ExerciseTypeMap.HIKING:
       return { sportType: 'walking', label: 'Caminata' };
+    case ExerciseTypeMap.BIKING:
+    case ExerciseTypeMap.BIKING_STATIONARY:
+      return { sportType: 'cycling', label: 'Ciclismo' };
+    case ExerciseTypeMap.TENNIS:
+    case ExerciseTypeMap.BADMINTON:
+    case ExerciseTypeMap.SQUASH:
+    case ExerciseTypeMap.TABLE_TENNIS:
+      return { sportType: 'racket', label: 'Deporte de raqueta' };
+    case ExerciseTypeMap.BOXING:
+    case ExerciseTypeMap.MARTIAL_ARTS:
+      return { sportType: 'combat', label: 'Combate' };
+    case ExerciseTypeMap.BASKETBALL:
+    case ExerciseTypeMap.VOLLEYBALL:
+    case ExerciseTypeMap.RUGBY:
+    case ExerciseTypeMap.HANDBALL:
+      return { sportType: 'team', label: 'Deporte de equipo' };
     default:
       return { sportType: 'weights', label: 'Entrenamiento' };
   }

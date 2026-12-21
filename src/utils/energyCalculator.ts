@@ -5,6 +5,7 @@ import {
   DailyHealthMetrics,
   FoodEntry,
   GoalType,
+  SexType,
   UserProfile,
   WorkoutLogEntry,
 } from '../types';
@@ -261,9 +262,103 @@ export function calculateMacroTargets(profile: UserProfile, targetCalories: numb
   };
 }
 
+export interface SportCalorieEstimateResult {
+  calories: number;
+  metUsed: number;
+  method: 'keytel_hr' | 'compendium_net_met';
+}
+
+const COMPENDIUM_MET_TABLE: Record<
+  ClassicSportType,
+  Record<'low' | 'moderate' | 'high', number>
+> = {
+  running: { low: 7.0, moderate: 9.8, high: 12.8 },
+  swimming: { low: 5.8, moderate: 8.3, high: 10.3 },
+  walking: { low: 2.8, moderate: 4.3, high: 5.5 },
+  soccer: { low: 6.5, moderate: 7.8, high: 9.5 },
+  weights: { low: 3.5, moderate: 5.0, high: 6.0 },
+  cycling: { low: 5.8, moderate: 8.0, high: 10.8 },
+  racket: { low: 4.5, moderate: 6.5, high: 8.0 },
+  combat: { low: 5.5, moderate: 7.8, high: 10.5 },
+  team: { low: 5.0, moderate: 6.5, high: 8.3 },
+  other: { low: 3.5, moderate: 5.5, high: 7.5 },
+};
+
 /**
- * Calcula las calorías quemadas en deportes clásicos usando tablas METs oficiales (Compendium of Physical Activities)
- * ajustadas por peso, intensidad y frecuencia cardíaca opcional del Amazfit Active 2
+ * Estima calorías activas netas de deporte usando:
+ * - Ecuación de Keytel et al. (2005) menos reposo cuando hay frecuencia cardíaca real (>= 95 bpm).
+ * - 2024 Adult Compendium of Physical Activities (MET neto = MET - 1.0) cuando no hay pulso.
+ * Incluye ajuste de peso efectivo en pesos elevados o con % de grasa corporal conocido.
+ */
+export function estimateSportCaloriesDetailed(params: {
+  sportType: ClassicSportType;
+  durationMinutes: number;
+  weightKg: number;
+  intensity: 'low' | 'moderate' | 'high';
+  avgHeartRate?: number;
+  age?: number;
+  sex?: SexType;
+  bodyFatPct?: number;
+  metOverride?: number;
+  soccerFormat?: '5v5' | '7v7' | '8v8' | '11v11';
+}): SportCalorieEstimateResult {
+  const {
+    sportType,
+    durationMinutes,
+    weightKg,
+    intensity,
+    avgHeartRate,
+    age = 30,
+    sex = 'male',
+    bodyFatPct,
+    metOverride,
+    soccerFormat,
+  } = params;
+
+  const safeMinutes = Math.max(0, durationMinutes);
+  let baseMet = metOverride ?? COMPENDIUM_MET_TABLE[sportType][intensity];
+
+  if (sportType === 'soccer' && !metOverride && soccerFormat) {
+    if (soccerFormat === '5v5') {
+      baseMet = intensity === 'low' ? 6.0 : intensity === 'moderate' ? 7.8 : 8.8;
+    } else if (soccerFormat === '7v7' || soccerFormat === '8v8') {
+      baseMet = intensity === 'low' ? 6.5 : intensity === 'moderate' ? 7.8 : 9.0;
+    } else {
+      baseMet = intensity === 'low' ? 6.5 : intensity === 'moderate' ? 8.0 : 9.5;
+    }
+  }
+
+  const safeWeight = Math.max(30, weightKg);
+  let effectiveWeightKg = safeWeight;
+  if (typeof bodyFatPct === 'number' && bodyFatPct >= 4 && bodyFatPct <= 60) {
+    const leanRatio = 1 - bodyFatPct / 100;
+    effectiveWeightKg =
+      safeWeight * Math.min(1.05, Math.max(0.68, 0.45 + 0.6875 * leanRatio));
+  } else if (safeWeight > 105) {
+    effectiveWeightKg = 105 + (safeWeight - 105) * 0.65;
+  }
+
+  // Modo A: Keytel et al. (2005) menos gasto en reposo (calorías activas netas)
+  if (avgHeartRate && avgHeartRate >= 95) {
+    const hr = Math.min(210, Math.max(95, avgHeartRate));
+    const safeAge = Math.max(14, age);
+    const grossPerMin =
+      sex === 'female'
+        ? (-20.4022 + 0.4472 * hr - 0.1263 * effectiveWeightKg + 0.074 * safeAge) / 4.184
+        : (-55.0969 + 0.6309 * hr + 0.1988 * effectiveWeightKg + 0.2017 * safeAge) / 4.184;
+    const restPerMin = (3.5 * effectiveWeightKg) / 200;
+    const calories = Math.round(Math.max(2.0, grossPerMin - restPerMin) * safeMinutes);
+    return { calories, metUsed: baseMet, method: 'keytel_hr' };
+  }
+
+  // Modo B: Compendium 2024 MET neto (evita doble conteo con TMB)
+  const netMet = Math.max(1.0, baseMet - 1.0);
+  const calories = Math.round(((netMet * 3.5 * effectiveWeightKg) / 200) * safeMinutes);
+  return { calories, metUsed: baseMet, method: 'compendium_net_met' };
+}
+
+/**
+ * Wrapper compatible con la firma histórica (devuelve únicamente kcal enteras).
  */
 export function estimateSportCalories(params: {
   sportType: ClassicSportType;
@@ -272,30 +367,12 @@ export function estimateSportCalories(params: {
   intensity: 'low' | 'moderate' | 'high';
   avgHeartRate?: number;
   age?: number;
+  sex?: SexType;
+  bodyFatPct?: number;
+  metOverride?: number;
+  soccerFormat?: '5v5' | '7v7' | '8v8' | '11v11';
 }): number {
-  const { sportType, durationMinutes, weightKg, intensity, avgHeartRate, age = 30 } = params;
-
-  const metTable: Record<ClassicSportType, Record<'low' | 'moderate' | 'high', number>> = {
-    running: { low: 8.0, moderate: 10.5, high: 13.5 }, // 8 km/h a 14+ km/h
-    swimming: { low: 6.0, moderate: 8.3, high: 10.8 }, // Pecho recreativo a Crol intenso
-    walking: { low: 3.0, moderate: 4.3, high: 5.5 }, // Paseo a caminata rápida / pendiente
-    soccer: { low: 7.0, moderate: 9.0, high: 11.0 }, // Picado tranquilo a partido competitivo
-    weights: { low: 3.8, moderate: 5.5, high: 7.2 }, // Musculación / Calistenia / Circuito
-  };
-
-  let met = metTable[sportType][intensity];
-
-  // Si tenemos frecuencia cardíaca del Amazfit Active 2, refinamos el multiplicador
-  if (avgHeartRate && avgHeartRate > 90) {
-    const maxHr = 208 - 0.7 * age;
-    const hrRatio = Math.min(1.0, Math.max(0.45, avgHeartRate / maxHr));
-    const hrMultiplier = 0.75 + hrRatio * 0.45;
-    met = met * hrMultiplier;
-  }
-
-  // Fórmula estándar ACSM: kcal = MET * 3.5 * pesoKg / 200 * minutos
-  const kcal = ((met * 3.5 * weightKg) / 200) * durationMinutes;
-  return Math.round(kcal);
+  return estimateSportCaloriesDetailed(params).calories;
 }
 
 /**

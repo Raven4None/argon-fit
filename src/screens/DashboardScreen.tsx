@@ -135,7 +135,7 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Top Header + Smartwatch Status */}
       <View style={styles.headerRow}>
-        <View style={{ flex: 1, paddingRight: 8 }}>
+        <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
           <Text style={styles.greeting}>
             {timeGreeting}, {profile.name}
           </Text>
@@ -485,7 +485,14 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
               accessibilityRole="button"
               accessibilityLabel="Restar 250 mililitros de agua"
             >
-              <Text style={styles.waterBtnText}>-250</Text>
+              <Text
+                style={styles.waterBtnText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.72}
+              >
+                -250
+              </Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.waterBtnPrimary}
@@ -494,7 +501,14 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
               accessibilityRole="button"
               accessibilityLabel="Sumar 250 mililitros de agua"
             >
-              <Text style={styles.waterBtnPrimaryText}>+250 ml</Text>
+              <Text
+                style={styles.waterBtnPrimaryText}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.72}
+              >
+                +250 ml
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -522,7 +536,7 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
             color={activeFast ? fastStage.color : '#94A3B8'}
           />
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.fastingCardTitle}>
             {activeFast
               ? `Ayuno ${activeFast.protocol} en curso • ${formatDurationHMS(fastElapsedMs)}`
@@ -550,7 +564,7 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
         <View style={styles.hrIconCircle}>
           <Ionicons name="heart" size={20} color={COLORS.danger} />
         </View>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.hrTitle}>
             Pulsaciones:{' '}
             {liveBleBpm !== null
@@ -618,7 +632,12 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
                 }}
               >
                 <Ionicons name={proto.icon} size={14} color={proto.color} />
-                <Text style={[styles.mindfulnessQuickText, { color: proto.color }]}>
+                <Text
+                  style={[styles.mindfulnessQuickText, { color: proto.color }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.72}
+                >
                   {proto.shortLabel} {proto.cadenceLabel}
                 </Text>
               </TouchableOpacity>
@@ -677,13 +696,25 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
                       ? 'walk'
                       : w.sportType === 'swimming'
                       ? 'water'
+                      : w.sportType === 'walking'
+                      ? 'footsteps'
+                      : w.sportType === 'cycling'
+                      ? 'bicycle'
+                      : w.sportType === 'racket'
+                      ? 'tennisball'
+                      : w.sportType === 'combat'
+                      ? 'fitness'
+                      : w.sportType === 'team'
+                      ? 'basketball'
+                      : w.sportType === 'other'
+                      ? 'flame'
                       : 'barbell'
                   }
                   size={18}
                   color="#10B981"
                 />
               </View>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={styles.logItemTitle}>{w.title}</Text>
                 <View style={styles.logSubRow}>
                   <Text style={styles.logItemSub}>
@@ -703,7 +734,14 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
                   </Text>
                 </View>
               </View>
-              <Text style={styles.logItemKcal}>-{w.caloriesBurned} kcal</Text>
+              <Text
+                style={styles.logItemKcal}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.74}
+              >
+                -{w.caloriesBurned} kcal
+              </Text>
             </View>
           ))
         )}
@@ -722,7 +760,7 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
             <View style={[styles.logIconBox, { backgroundColor: 'rgba(56, 189, 248, 0.12)' }]}>
               <Ionicons name="nutrition" size={18} color="#38BDF8" />
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.logItemTitle} numberOfLines={1}>
                 {f.name}
               </Text>
@@ -730,7 +768,14 @@ export const DashboardScreen: React.FC<Props> = ({ onNavigate }) => {
                 {f.portionDesc} • P: {f.proteinG}g | C: {f.carbsG}g | G: {f.fatG}g
               </Text>
             </View>
-            <Text style={[styles.logItemKcal, { color: '#38BDF8' }]}>+{f.calories} kcal</Text>
+            <Text
+              style={[styles.logItemKcal, { color: '#38BDF8' }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.74}
+            >
+              +{f.calories} kcal
+            </Text>
           </View>
         ))}
       </View>
@@ -770,6 +815,7 @@ const styles = StyleSheet.create({
   watchBadge: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexShrink: 0,
     backgroundColor: '#0F172A',
     borderWidth: 1,
     borderColor: '#1E293B',
@@ -1051,7 +1097,7 @@ const styles = StyleSheet.create({
   waterBtnSecondary: {
     minHeight: 40,
     paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 8,
     borderRadius: 10,
     backgroundColor: '#1E293B',
     alignItems: 'center',
@@ -1064,8 +1110,10 @@ const styles = StyleSheet.create({
   },
   waterBtnPrimary: {
     flex: 1,
+    minWidth: 0,
     minHeight: 40,
     paddingVertical: 8,
+    paddingHorizontal: 6,
     borderRadius: 10,
     backgroundColor: '#0284C7',
     alignItems: 'center',
@@ -1083,6 +1131,7 @@ const styles = StyleSheet.create({
   },
   ctaButton: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1095,11 +1144,13 @@ const styles = StyleSheet.create({
     color: '#020617',
     fontSize: 13,
     fontWeight: '800',
+    flexShrink: 1,
   },
   ctaButtonLightText: {
     color: '#F8FAFC',
     fontSize: 13,
     fontWeight: '700',
+    flexShrink: 1,
   },
   sectionCard: {
     backgroundColor: '#0F172A',
@@ -1179,6 +1230,9 @@ const styles = StyleSheet.create({
     color: '#10B981',
     fontSize: 13,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 0,
+    maxWidth: '32%',
   },
   fastingSummaryCard: {
     flexDirection: 'row',
@@ -1215,6 +1269,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: 10,
+    flexShrink: 0,
   },
   fastingCtaText: {
     color: '#10B981',
@@ -1271,6 +1326,8 @@ const styles = StyleSheet.create({
   },
   mindfulnessQuickBtn: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1334,6 +1391,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    flexShrink: 0,
     backgroundColor: 'rgba(239, 68, 68, 0.14)',
     borderWidth: 1,
     borderColor: 'rgba(239, 68, 68, 0.45)',

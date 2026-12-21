@@ -717,20 +717,20 @@ export const BreathingGuideModal: React.FC<BreathingGuideModalProps> = ({
           {/* Métricas de Sesión */}
           <View style={styles.statsStrip}>
             <View style={styles.statCol}>
-              <Text style={styles.statLabel}>Restante</Text>
-              <Text style={styles.statValue}>{formatMMSS(remainingSec)}</Text>
+              <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.74}>Restante</Text>
+              <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.74}>{formatMMSS(remainingSec)}</Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statCol}>
-              <Text style={styles.statLabel}>Ciclos</Text>
-              <Text style={[styles.statValue, { color: protocol.color }]}>
+              <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.74}>Ciclos</Text>
+              <Text style={[styles.statValue, { color: protocol.color }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.74}>
                 {cyclesCompleted}
               </Text>
             </View>
             <View style={styles.statDivider} />
             <View style={styles.statCol}>
-              <Text style={styles.statLabel}>Ritmo</Text>
-              <Text style={styles.statValue}>{protocol.cadenceLabel}</Text>
+              <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.74}>Ritmo</Text>
+              <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.74}>{protocol.cadenceLabel}</Text>
             </View>
           </View>
 
@@ -991,6 +991,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    flexWrap: 'wrap',
+    maxWidth: '100%',
     gap: 6,
     alignSelf: 'center',
     backgroundColor: 'rgba(239, 68, 68, 0.12)',
@@ -1174,6 +1176,9 @@ const styles = StyleSheet.create({
   },
   statCol: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
+    paddingHorizontal: 4,
     alignItems: 'center',
   },
   statDivider: {

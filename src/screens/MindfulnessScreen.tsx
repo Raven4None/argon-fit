@@ -279,20 +279,20 @@ export const MindfulnessScreen: React.FC = () => {
 
         <View style={styles.metricsRow}>
           <View style={styles.metricTile}>
-            <Text style={styles.metricLabel}>Hambre física</Text>
-            <Text style={[styles.metricValue, { color: COLORS.primary }]}>
+            <Text style={styles.metricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Hambre física</Text>
+            <Text style={[styles.metricValue, { color: COLORS.primary }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
               {mindfulEating.physicalCalories} kcal
             </Text>
           </View>
           <View style={styles.metricTile}>
-            <Text style={styles.metricLabel}>Estrés / Antojo</Text>
-            <Text style={[styles.metricValue, { color: COLORS.warning }]}>
+            <Text style={styles.metricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Estrés / Antojo</Text>
+            <Text style={[styles.metricValue, { color: COLORS.warning }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
               {mindfulEating.stressCalories} kcal
             </Text>
           </View>
           <View style={styles.metricTile}>
-            <Text style={styles.metricLabel}>Saciedad media</Text>
-            <Text style={[styles.metricValue, { color: COLORS.info }]}>
+            <Text style={styles.metricLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Saciedad media</Text>
+            <Text style={[styles.metricValue, { color: COLORS.info }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.68}>
               {mindfulEating.avgSatiety !== null ? `${mindfulEating.avgSatiety}/5` : '—'}
             </Text>
           </View>
@@ -483,7 +483,10 @@ export const MindfulnessScreen: React.FC = () => {
                     )}
                   </View>
                 </View>
-                <Text style={[styles.historyDur, { color: proto?.color ?? COLORS.primary }]}>
+                <Text
+                  style={[styles.historyDur, { color: proto?.color ?? COLORS.primary }]}
+                  numberOfLines={1}
+                >
                   {formatDurationLabel(session.durationSeconds)}
                 </Text>
               </View>
@@ -517,13 +520,14 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
     marginBottom: SPACING.lg,
   },
-  headerTextWrap: { flex: 1 },
+  headerTextWrap: { flex: 1, minWidth: 0 },
   title: { fontSize: 24, fontWeight: '800', color: COLORS.textPrimary },
   subtitle: { fontSize: 13, color: COLORS.textMuted, marginTop: 2 },
   todayPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
+    flexShrink: 0,
     backgroundColor: COLORS.primarySoft,
     borderWidth: 1,
     borderColor: 'rgba(16, 185, 129, 0.35)',
@@ -734,8 +738,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
-  historyLeft: { flexDirection: 'row', alignItems: 'center', gap: 9, flex: 1 },
-  historyTextWrap: { flex: 1 },
+  historyLeft: { flexDirection: 'row', alignItems: 'center', gap: 9, flex: 1, minWidth: 0 },
+  historyTextWrap: { flex: 1, minWidth: 0 },
   historyTitle: { fontSize: 13, fontWeight: '600', color: COLORS.textPrimary },
   historySub: { fontSize: 11, color: COLORS.textMuted, marginTop: 2 },
   historyMetaBadgesRow: {
@@ -760,7 +764,13 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.textSecondary,
   },
-  historyDur: { fontSize: 13, fontWeight: '800', marginLeft: 8 },
+  historyDur: {
+    fontSize: 13,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+    flexShrink: 0,
+    marginLeft: 8,
+  },
 
   disclaimerText: {
     fontSize: 11,

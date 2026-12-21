@@ -274,7 +274,7 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
       {fasting.activeSession && (
         <View style={styles.fastingNoticeBanner}>
           <Ionicons name="timer-outline" size={19} color="#F59E0B" />
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.fastingNoticeTitle}>
               Ventana de ayuno activa ({activeFastHours.toFixed(1)}h transcurridas)
             </Text>
@@ -316,7 +316,12 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
                 size={14}
                 color={active ? '#020617' : '#94A3B8'}
               />
-              <Text style={[styles.mealChipText, active && styles.mealChipTextActive]}>
+              <Text
+                style={[styles.mealChipText, active && styles.mealChipTextActive]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.74}
+              >
                 {m.label}
               </Text>
             </TouchableOpacity>
@@ -449,7 +454,12 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
             size={16}
             color={mode === 'ai' ? '#10B981' : '#94A3B8'}
           />
-          <Text style={[styles.modeTabText, mode === 'ai' && styles.modeTabTextActive]}>
+          <Text
+            style={[styles.modeTabText, mode === 'ai' && styles.modeTabTextActive]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.74}
+          >
             IA Texto / Foto
           </Text>
         </TouchableOpacity>
@@ -463,7 +473,12 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
             size={16}
             color={mode === 'scanner' ? '#10B981' : '#94A3B8'}
           />
-          <Text style={[styles.modeTabText, mode === 'scanner' && styles.modeTabTextActive]}>
+          <Text
+            style={[styles.modeTabText, mode === 'scanner' && styles.modeTabTextActive]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.74}
+          >
             Escáner Barras
           </Text>
         </TouchableOpacity>
@@ -477,7 +492,12 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
             size={16}
             color={mode === 'search' ? '#10B981' : '#94A3B8'}
           />
-          <Text style={[styles.modeTabText, mode === 'search' && styles.modeTabTextActive]}>
+          <Text
+            style={[styles.modeTabText, mode === 'search' && styles.modeTabTextActive]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.74}
+          >
             Buscador
           </Text>
         </TouchableOpacity>
@@ -676,7 +696,7 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
             return (
               <View key={`${item.name}-${idx}`} style={styles.previewItemBlock}>
                 <View style={styles.previewItemRow}>
-                  <View style={{ flex: 1, paddingRight: 8 }}>
+                  <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
                     <Text style={styles.resultName}>{item.name}</Text>
                     <View
                       style={[
@@ -701,7 +721,7 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
                     )}
                   </View>
 
-                  <View style={{ alignItems: 'flex-end', gap: 6 }}>
+                  <View style={{ alignItems: 'flex-end', gap: 6, flexShrink: 0, maxWidth: '34%' }}>
                     <TouchableOpacity
                       onPress={() => handleRemovePreviewItem(idx)}
                       hitSlop={HIT_SLOP}
@@ -715,6 +735,9 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
                         styles.previewKcal,
                         isUnmatched && { color: '#EF4444' },
                       ]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.74}
                     >
                       {isUnmatched ? '—' : `${item.calories} kcal`}
                     </Text>
@@ -824,7 +847,7 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
         </Text>
         {todayFoods.map((f) => (
           <View key={f.id} style={styles.resultRow}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
               <Text style={styles.resultName}>{f.name}</Text>
               <Text style={styles.resultSub}>
                 {f.timestamp} • {f.portionDesc} • P: {f.proteinG}g | C: {f.carbsG}g | G: {f.fatG}g
@@ -864,7 +887,14 @@ export const NutritionScreen: React.FC<NutritionScreenProps> = ({ onNavigate }) 
                 </View>
               )}
             </View>
-            <Text style={[styles.previewKcal, { marginRight: 10 }]}>{f.calories} kcal</Text>
+            <Text
+              style={[styles.previewKcal, { marginRight: 10, maxWidth: '30%' }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.74}
+            >
+              {f.calories} kcal
+            </Text>
             <TouchableOpacity
               onPress={() => removeFoodEntry(f.id)}
               hitSlop={HIT_SLOP}
@@ -916,10 +946,12 @@ const styles = StyleSheet.create({
   },
   mealChip: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 8,
+    paddingHorizontal: 4,
     borderRadius: 12,
     backgroundColor: '#0F172A',
     borderWidth: 1,
@@ -949,10 +981,12 @@ const styles = StyleSheet.create({
   },
   modeTab: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 9,
+    paddingHorizontal: 4,
     borderRadius: 10,
     gap: 5,
   },
@@ -1211,6 +1245,8 @@ const styles = StyleSheet.create({
   },
   quickFoodBtn: {
     width: '48%',
+    minWidth: 0,
+    overflow: 'hidden',
     backgroundColor: '#1E293B',
     padding: 10,
     borderRadius: 12,
@@ -1228,6 +1264,7 @@ const styles = StyleSheet.create({
   resultRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    overflow: 'hidden',
     paddingVertical: 10,
     borderTopWidth: 1,
     borderTopColor: '#1E293B',
@@ -1249,6 +1286,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,
+    flexShrink: 0,
+    maxWidth: '36%',
   },
   addChipBtnText: {
     color: '#10B981',
@@ -1258,6 +1297,7 @@ const styles = StyleSheet.create({
   fastingNoticeBanner: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     backgroundColor: 'rgba(245, 158, 11, 0.12)',
     borderWidth: 1,
     borderColor: '#F59E0B66',
@@ -1281,6 +1321,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 9,
+    flexShrink: 0,
   },
   breakFastBtnText: {
     color: '#020617',
@@ -1292,6 +1333,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 7,
     borderRadius: 9,
+    flexShrink: 0,
   },
   viewFastBtnText: {
     color: '#F8FAFC',

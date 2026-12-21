@@ -313,15 +313,39 @@ export const FastingScreen: React.FC = () => {
           <>
             <View style={styles.timeMarksRow}>
               <View style={styles.timeMarkBox}>
-                <Text style={styles.timeMarkLabel}>Inicio</Text>
-                <Text style={styles.timeMarkVal}>
+                <Text
+                  style={styles.timeMarkLabel}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.74}
+                >
+                  Inicio
+                </Text>
+                <Text
+                  style={styles.timeMarkVal}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.74}
+                >
                   {formatStartLabel(activeSession.startedAt)}
                 </Text>
               </View>
               <View style={styles.timeMarkDivider} />
               <View style={styles.timeMarkBox}>
-                <Text style={styles.timeMarkLabel}>Meta ({targetHours}h)</Text>
-                <Text style={[styles.timeMarkVal, { color: '#10B981' }]}>
+                <Text
+                  style={styles.timeMarkLabel}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.74}
+                >
+                  Meta ({targetHours}h)
+                </Text>
+                <Text
+                  style={[styles.timeMarkVal, { color: '#10B981' }]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.74}
+                >
                   {formatTargetEndTime(activeSession.startedAt, targetHours)}
                 </Text>
               </View>
@@ -337,7 +361,7 @@ export const FastingScreen: React.FC = () => {
             {isInCravingWindow && (
               <View style={styles.cravingWindowBanner}>
                 <Ionicons name="flame-outline" size={18} color={COLORS.warning} />
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.cravingWindowTitle}>
                     Franja crítica de hambre (10h–14h)
                   </Text>
@@ -402,7 +426,7 @@ export const FastingScreen: React.FC = () => {
           <View style={styles.hydrationIconBox}>
             <Ionicons name="water" size={20} color="#38BDF8" />
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.hydrationTitle}>
               Hidratación en Ayuno ({todayMetrics.waterMl}/{profile.waterGoalMl} ml)
             </Text>
@@ -433,7 +457,7 @@ export const FastingScreen: React.FC = () => {
           <View style={styles.sosIconBox}>
             <Ionicons name="leaf-outline" size={20} color={COLORS.primary} />
           </View>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.sosTitle}>¿Ola de hambre o ansiedad?</Text>
             <Text style={styles.sosSub}>
               2 min de respiración cuadrada (4-4-4-4) ayudan a bajar el pico de grelina.
@@ -566,7 +590,7 @@ export const FastingScreen: React.FC = () => {
               <View style={[styles.stageIconCircle, { backgroundColor: `${stage.color}22` }]}>
                 <Ionicons name={stage.icon} size={17} color={stage.color} />
               </View>
-              <View style={{ flex: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <View style={styles.stageTitleRow}>
                   <Text style={styles.stageTitle}>{stage.title}</Text>
                   <Text style={[styles.stageHoursTag, { color: stage.color }]}>
@@ -898,6 +922,7 @@ const styles = StyleSheet.create({
     color: '#F8FAFC',
     fontSize: 13,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
     marginTop: 2,
   },
   nextStageNote: {
@@ -1015,6 +1040,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: 'center',
     borderRadius: 10,
+    flexShrink: 0,
   },
   addWaterBtnText: {
     color: '#F8FAFC',
@@ -1049,10 +1075,13 @@ const styles = StyleSheet.create({
     color: '#F8FAFC',
     fontSize: 12,
     fontWeight: '700',
+    flex: 1,
+    minWidth: 0,
   },
   stageHoursTag: {
     fontSize: 10,
     fontWeight: '800',
+    flexShrink: 0,
   },
   stageDesc: {
     color: '#94A3B8',
@@ -1102,6 +1131,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 10,
+    flexShrink: 0,
   },
   historyBadgeText: {
     fontSize: 11,
@@ -1160,6 +1190,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 10,
+    flexShrink: 0,
   },
   cravingWindowBtnText: {
     color: '#020617',
@@ -1197,6 +1228,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
+    flexShrink: 0,
   },
   sosBtnText: {
     color: '#020617',

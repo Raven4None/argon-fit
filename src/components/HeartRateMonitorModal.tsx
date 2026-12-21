@@ -207,7 +207,12 @@ export const HeartRateMonitorModal: React.FC<HeartRateMonitorModalProps> = ({
                   color={activeZone?.color || COLORS.textMuted}
                 />
               </Animated.View>
-              <Text style={styles.bpmBig}>
+              <Text
+                style={styles.bpmBig}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+              >
                 {displayBpm !== null ? `${displayBpm}` : '--'}
                 <Text style={styles.bpmUnit}> BPM</Text>
               </Text>
@@ -287,7 +292,7 @@ export const HeartRateMonitorModal: React.FC<HeartRateMonitorModalProps> = ({
                   onPress={() => handleConnectWatch(w)}
                   disabled={connectingId === w.id}
                 >
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
                     <Text style={styles.watchName}>{w.name}</Text>
                     <Text style={styles.watchMeta}>
                       {w.advertisesHeartRateService
@@ -310,24 +315,24 @@ export const HeartRateMonitorModal: React.FC<HeartRateMonitorModalProps> = ({
               <Text style={styles.sectionTitle}>2. Historial del Día (Zepp → Health Connect)</Text>
               <View style={styles.statsGrid}>
                 <View style={styles.statBox}>
-                  <Text style={styles.statLabel}>FC Reposo</Text>
-                  <Text style={styles.statVal}>
+                  <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>FC Reposo</Text>
+                  <Text style={styles.statVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
                     {todayMetrics.restingHeartRate !== undefined
                       ? `${todayMetrics.restingHeartRate} bpm`
                       : '--'}
                   </Text>
                 </View>
                 <View style={styles.statBox}>
-                  <Text style={styles.statLabel}>Promedio</Text>
-                  <Text style={styles.statVal}>
+                  <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Promedio</Text>
+                  <Text style={styles.statVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
                     {todayMetrics.avgHeartRate !== undefined
                       ? `${todayMetrics.avgHeartRate} bpm`
                       : '--'}
                   </Text>
                 </View>
                 <View style={styles.statBox}>
-                  <Text style={styles.statLabel}>Máxima</Text>
-                  <Text style={styles.statVal}>
+                  <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>Máxima</Text>
+                  <Text style={styles.statVal} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72}>
                     {todayMetrics.maxHeartRate !== undefined
                       ? `${todayMetrics.maxHeartRate} bpm`
                       : '--'}
@@ -419,7 +424,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  bpmBig: { fontSize: 44, fontWeight: '900', color: COLORS.textPrimary, marginTop: 6 },
+  bpmBig: {
+    fontSize: 44,
+    fontWeight: '900',
+    color: COLORS.textPrimary,
+    fontVariant: ['tabular-nums'],
+    marginTop: 6,
+  },
   bpmUnit: { fontSize: 16, fontWeight: '700', color: COLORS.textMuted },
   bpmSource: { fontSize: 12, color: COLORS.textSecondary, marginTop: 4, textAlign: 'center' },
   zonePill: {
@@ -493,12 +504,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 9,
+    flexShrink: 0,
   },
   connectTagText: { color: COLORS.primary, fontSize: 11.5, fontWeight: '800' },
 
   statsGrid: { flexDirection: 'row', gap: 8, marginBottom: 10, marginTop: 6 },
   statBox: {
     flex: 1,
+    minWidth: 0,
+    overflow: 'hidden',
     backgroundColor: COLORS.bgSurface,
     borderRadius: 12,
     padding: 10,
@@ -506,7 +520,13 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   statLabel: { fontSize: 11, color: COLORS.textMuted },
-  statVal: { fontSize: 15, fontWeight: '800', color: COLORS.textPrimary, marginTop: 3 },
+  statVal: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: COLORS.textPrimary,
+    fontVariant: ['tabular-nums'],
+    marginTop: 3,
+  },
 
   samplesWrap: { marginTop: 10 },
   samplesHeader: { fontSize: 11.5, color: COLORS.textMuted, marginBottom: 6 },

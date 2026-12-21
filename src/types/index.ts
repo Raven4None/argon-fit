@@ -48,7 +48,17 @@ export type MuscleGroup =
 
 export type AvailableTime = 15 | 30 | 45 | 60;
 
-export type ClassicSportType = 'running' | 'swimming' | 'walking' | 'soccer' | 'weights';
+export type ClassicSportType =
+  | 'running'
+  | 'swimming'
+  | 'walking'
+  | 'soccer'
+  | 'weights'
+  | 'cycling'
+  | 'racket'
+  | 'combat'
+  | 'team'
+  | 'other';
 
 export type MealCategory = 'breakfast' | 'lunch' | 'snack' | 'dinner';
 export type HungerReason = 'physical' | 'post_workout' | 'stress_craving' | 'social_routine';
@@ -163,6 +173,9 @@ export interface WorkoutLogEntry {
   poolLaps?: number;
   poolLengthM?: 25 | 50;
   soccerFormat?: '5v5' | '7v7' | '8v8' | '11v11';
+  compendiumId?: string;
+  compendiumCode?: string;
+  metUsed?: number;
   intensity: 'low' | 'moderate' | 'high';
   muscleGroups?: string[];
   equipmentUsed?: EquipmentMode;
